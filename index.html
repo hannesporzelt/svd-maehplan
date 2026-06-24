@@ -330,16 +330,15 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
-  // ⚠️ HIER DEINE FIREBASE-KONFIGURATION EINTRAGEN (siehe ANLEITUNG.md)
-  const firebaseConfig = {
-    apiKey: "DEIN_API_KEY",
-    authDomain: "DEIN_PROJECT.firebaseapp.com",
-    databaseURL: "https://DEIN_PROJECT-default-rtdb.europe-west1.firebasedatabase.app",
-    projectId: "DEIN_PROJECT",
-    storageBucket: "DEIN_PROJECT.appspot.com",
-    messagingSenderId: "DEINE_ID",
-    appId: "DEINE_APP_ID"
-  };
+const firebaseConfig = {
+  apiKey: "AIzaSyC-ar1GJ5qs6lBdPiJaSUOdjio0_Z3JAhw",
+  authDomain: "svd-maehplan.firebaseapp.com",
+  databaseURL: "https://svd-maehplan-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "svd-maehplan",
+  storageBucket: "svd-maehplan.firebasestorage.app",
+  messagingSenderId: "442682660955",
+  appId: "1:442682660985:web:8c2d59a0d2d2bfc7ca9ca8"
+};
 
   const firebaseApp = initializeApp(firebaseConfig);
   const db = getDatabase(firebaseApp);
