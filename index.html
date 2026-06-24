@@ -1,0 +1,2075 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>SV Dörfleins – Mähplan</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#2e7d32" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Mähplan" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f0f4f0; }
+    #app { min-height: 100vh; }
+
+    /* ===== LAYOUT ===== */
+    .hero {
+      background: linear-gradient(135deg, #1b5e20 0%, #2e7d32 60%, #388e3c 100%);
+      color: #fff; padding: 28px 20px 24px; text-align: center; position: relative; overflow: hidden;
+    }
+    .hero-lines {
+      position: absolute; inset: 0; opacity: 0.06; pointer-events: none;
+      background-image: repeating-linear-gradient(90deg, #fff 0px, #fff 2px, transparent 2px, transparent 80px);
+    }
+    .hero-inner { position: relative; }
+    .hero-logo { height: 64px; width: auto; margin-bottom: 6px; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.35)); }
+    .hero-label { font-size: 11px; letter-spacing: 3px; opacity: 0.8; text-transform: uppercase; margin-bottom: 4px; }
+    .hero h1 { font-size: 30px; font-weight: 900; letter-spacing: -0.5px; }
+    .hero-sub { font-size: 14px; opacity: 0.85; margin-top: 3px; }
+    .hero-stats { display: flex; justify-content: center; gap: 28px; margin-top: 16px; }
+    .stat-val { font-size: 26px; font-weight: 900; line-height: 1; }
+    .stat-label { font-size: 10px; opacity: 0.7; margin-top: 2px; }
+
+    .statusbar {
+      padding: 7px 16px; font-size: 11px; text-align: center;
+      border-bottom: 1px solid #c8e6c9; background: #e8f5e9; color: #388e3c;
+    }
+    .statusbar.saving { background: #fff8e1; border-color: #ffe082; color: #795548; }
+
+    .container { max-width: 700px; margin: 0 auto; padding: 20px 14px 40px; display: flex; flex-direction: column; gap: 16px; }
+
+    /* ===== CARDS ===== */
+    .card { background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
+    .card-header { color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .card-label { font-size: 11px; letter-spacing: 2px; opacity: 0.6; text-transform: uppercase; }
+    .card-title { font-size: 22px; font-weight: 900; margin-top: 1px; }
+    .card-notes { font-size: 12px; opacity: 0.75; margin-top: 2px; }
+    .card-notes-input { font-size: 12px; background: transparent; border: none; border-bottom: 1px solid rgba(255,255,255,0.3); color: #fff; outline: none; margin-top: 2px; width: 220px; }
+    .card-badges { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+    .badge { border-radius: 20px; padding: 3px 10px; font-size: 11px; font-weight: 700; }
+
+    .card-body { padding: 16px 16px 8px; }
+    .section-label { font-size: 11px; font-weight: 700; color: #999; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+
+    /* ===== TASK ===== */
+    .task { border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; transition: opacity 0.2s; }
+    .task.done { opacity: 0.6; }
+    .task-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .task-info { flex: 1; }
+    .task-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .task-name { font-weight: 700; font-size: 13px; }
+    .task-day { border-radius: 20px; padding: 2px 10px; font-size: 11px; font-weight: 700; color: #fff; }
+    .task-day.postponed { background: #fff3e0 !important; color: #e65100 !important; border: 1px solid #ff9800; }
+    .task-day.freeopen { background: #ede7f6; color: #6a1b9a; }
+    .task-note { font-size: 11px; color: #888; margin-top: 3px; }
+    .task-reason { font-size: 11px; color: #e65100; margin-top: 3px; }
+    .task-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .btn-done { width: 28px; height: 28px; border-radius: 7px; border: none; background: #e0e0e0; color: #888; cursor: pointer; font-size: 14px; font-weight: 700; }
+    .btn-done.active { background: #4caf50; color: #fff; }
+    .btn-postpone { padding: 4px 10px; border-radius: 7px; border: 1px solid #bbb; background: #fff; color: #666; font-size: 11px; cursor: pointer; }
+    .btn-unpostpone { padding: 4px 10px; border-radius: 7px; border: 1px solid #ff9800; background: #fff3e0; color: #e65100; font-size: 11px; cursor: pointer; font-weight: 600; }
+
+    .postpone-form { margin-top: 10px; padding: 10px 12px; background: #fff3e0; border-radius: 8px; border: 1px solid #ff9800; }
+    .postpone-title { font-size: 12px; font-weight: 600; color: #e65100; margin-bottom: 8px; }
+    .postpone-form select, .postpone-form input[type=text] {
+      width: 100%; padding: 6px 10px; border-radius: 7px; border: 1px solid #ff9800;
+      font-size: 13px; margin-bottom: 8px; outline: none; font-family: inherit;
+    }
+    .postpone-btns { display: flex; gap: 8px; }
+    .btn-confirm { flex: 1; padding: 6px; border-radius: 7px; border: none; background: #e65100; color: #fff; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .btn-cancel { padding: 6px 12px; border-radius: 7px; border: 1px solid #bbb; background: #fff; color: #666; font-size: 12px; cursor: pointer; }
+
+    .freeday-picker { margin-top: 8px; }
+    .freeday-picker label { font-size: 11px; color: #888; display: block; margin-bottom: 4px; }
+    .day-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-day { padding: 3px 10px; border-radius: 20px; border: 1px solid #bbb; background: #fff; color: #666; font-size: 11px; cursor: pointer; font-weight: 600; }
+    .btn-day.active { color: #fff; }
+
+    /* ===== PERSONS ===== */
+    .persons { margin-top: 8px; }
+    .person-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; min-height: 24px; }
+    .person-empty { font-size: 11px; color: #aaa; font-style: italic; }
+    .person-tag { display: inline-flex; align-items: center; gap: 4px; background: #fff; border-radius: 20px; padding: 2px 10px 2px 11px; font-size: 12px; font-weight: 600; }
+    .person-remove { background: none; border: none; cursor: pointer; font-size: 14px; padding: 0; opacity: 0.5; line-height: 1; }
+    .person-input-row { display: flex; gap: 6px; }
+    .person-input { flex: 1; padding: 5px 10px; border-radius: 7px; font-size: 12px; outline: none; background: #fff; font-family: inherit; }
+    .btn-add { padding: 5px 12px; border-radius: 7px; border: none; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+
+    /* ===== WEEK PREVIEW ===== */
+    .week { padding: 0 16px 12px; }
+    .week-grid { display: flex; border-radius: 8px; overflow: hidden; border: 1px solid #eee; }
+    .week-day { flex: 1; text-align: center; padding: 6px 2px; font-size: 10px; border-right: 1px solid #eee; min-height: 52px; }
+    .week-day:last-child { border-right: none; }
+    .week-day-name { font-weight: 700; }
+    .week-day-icon { font-size: 12px; margin-top: 2px; }
+
+    /* ===== BEMERKUNG ===== */
+    .bemerkung { padding: 0 16px 16px; }
+    .bemerkung textarea { width: 100%; padding: 8px 12px; border-radius: 8px; font-size: 12px; color: #444; outline: none; resize: vertical; font-family: inherit; }
+
+    /* ===== ADMIN ===== */
+    .admin-card { background: #fff; border-radius: 14px; border: 1px solid #e0e0e0; padding: 14px; font-size: 13px; }
+    .admin-active { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .admin-active-label { color: #2e7d32; font-weight: 700; }
+    .admin-btns { display: flex; gap: 8px; }
+    .btn-newweek { padding: 6px 14px; border-radius: 8px; border: 1px solid #ff9800; background: #fff3e0; color: #e65100; font-size: 12px; cursor: pointer; font-weight: 600; }
+    .btn-logout { padding: 6px 14px; border-radius: 8px; border: 1px solid #ccc; background: #f5f5f5; font-size: 12px; cursor: pointer; color: #666; }
+    .admin-login-title { font-weight: 600; color: #555; margin-bottom: 8px; }
+    .admin-login-row { display: flex; gap: 8px; }
+    .admin-pw-input { flex: 1; padding: 7px 12px; border-radius: 8px; border: 1px solid #ddd; font-size: 13px; outline: none; font-family: inherit; }
+    .admin-pw-input.error { border-color: #e53935; }
+    .btn-login { padding: 7px 16px; border-radius: 8px; border: none; background: #2e7d32; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .admin-error { color: #e53935; font-size: 11px; margin-top: 5px; }
+    .admin-hint { font-size: 11px; color: #aaa; margin-top: 5px; }
+
+    /* ===== LEGEND ===== */
+    .legend { background: #fff; border-radius: 14px; border: 1px solid #e0e0e0; padding: 16px; font-size: 12px; color: #555; }
+    .legend-title { font-weight: 700; color: #333; margin-bottom: 8px; }
+    .legend-items { display: flex; flex-direction: column; gap: 5px; }
+    .footer { text-align: center; font-size: 11px; color: #bbb; }
+
+    /* ===== LOADING ===== */
+    .loading { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f0f4f0; }
+    .loading-inner { text-align: center; color: #666; }
+    .loading-icon { font-size: 40px; margin-bottom: 12px; }
+
+    /* ===== WEATHER BANNER ===== */
+    .weather-card { background: #fff; border-radius: 14px; border: 1px solid #e0e0e0; padding: 14px 16px; font-size: 13px; }
+    .weather-title { font-weight: 700; color: #333; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+    .weather-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .weather-input-group { display: flex; gap: 8px; align-items: center; }
+    .weather-input-group label { font-size: 12px; color: #666; min-width: 90px; }
+    .weather-select, .weather-num { padding: 6px 10px; border-radius: 8px; border: 1px solid #ddd; font-size: 12px; outline: none; font-family: inherit; }
+    .weather-num { width: 70px; }
+    .weather-hint { border-radius: 8px; padding: 8px 12px; font-size: 12px; margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+    .weather-hint.rain { background: #e3f2fd; color: #0277bd; border: 1px solid #90caf9; }
+    .weather-hint.frost { background: #e1f5fe; color: #01579b; border: 1px solid #81d4fa; }
+    .weather-hint.heat { background: #fff3e0; color: #e65100; border: 1px solid #ffcc80; }
+    .weather-hint.ok { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+    .winter-banner { background: #e1f5fe; border: 1px solid #81d4fa; color: #01579b; border-radius: 10px; padding: 10px 14px; font-size: 12px; margin-bottom: 8px; }
+
+    /* ===== HOME GAMES ===== */
+    .games-card { background: #fff; border-radius: 14px; border: 1px solid #ffcc80; overflow: hidden; }
+    .games-header { background: #fb8c00; color: #fff; padding: 12px 16px; font-weight: 700; display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+    .games-body { padding: 14px 16px; }
+    .game-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff3e0; border: 1px solid #ffe0b2; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; font-size: 13px; }
+    .game-info { display: flex; flex-direction: column; }
+    .game-date { font-weight: 700; color: #e65100; }
+    .game-opponent { color: #795548; font-size: 12px; }
+    .game-suggest { font-size: 11px; color: #6a1b9a; background: #ede7f6; border-radius: 20px; padding: 2px 10px; }
+    .game-del { background: none; border: none; color: #e65100; cursor: pointer; font-size: 16px; opacity: 0.6; }
+    .game-add-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .game-add-row input, .game-add-row select { padding: 6px 10px; border-radius: 8px; border: 1px solid #ffcc80; font-size: 12px; outline: none; font-family: inherit; }
+    .game-empty { font-size: 12px; color: #aaa; font-style: italic; }
+
+    /* ===== WORKLOG ===== */
+    .worklog-toggle { font-size: 11px; color: #888; cursor: pointer; text-decoration: underline; display: inline-block; margin-top: 4px; }
+    .worklog-form { margin-top: 10px; padding: 10px 12px; background: #f5f5f5; border-radius: 8px; border: 1px solid #ddd; }
+    .worklog-form input, .worklog-form textarea { width: 100%; padding: 6px 10px; border-radius: 7px; border: 1px solid #ccc; font-size: 12px; margin-bottom: 6px; outline: none; font-family: inherit; box-sizing: border-box; }
+    .worklog-row { display: flex; gap: 6px; }
+    .worklog-row > div { flex: 1; }
+    .worklog-entry { background: #fff; border: 1px solid #eee; border-radius: 8px; padding: 8px 10px; font-size: 12px; margin-bottom: 6px; }
+    .worklog-entry-head { display: flex; justify-content: space-between; font-weight: 700; color: #555; }
+    .worklog-entry-meta { color: #999; font-size: 11px; margin-top: 2px; }
+    .worklog-entry-note { color: #666; margin-top: 4px; }
+    .worklog-empty { font-size: 12px; color: #aaa; font-style: italic; }
+    .worklog-section { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #eee; }
+
+    /* ===== MONTHSKALENDER ===== */
+    .cal-card { background: #fff; border-radius: 14px; border: 1px solid #e0e0e0; overflow: hidden; }
+    .cal-header { background: #2e7d32; color: #fff; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; }
+    .cal-nav-btn { background: rgba(255,255,255,0.15); border: none; color: #fff; border-radius: 8px; width: 30px; height: 30px; font-size: 16px; cursor: pointer; }
+    .cal-title { font-weight: 800; font-size: 15px; text-transform: capitalize; }
+    .cal-body { padding: 10px; }
+    .cal-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 4px; }
+    .cal-weekday { text-align: center; font-size: 10px; font-weight: 700; color: #999; text-transform: uppercase; padding: 4px 0; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+    .cal-day { min-height: 64px; border-radius: 8px; background: #fafafa; border: 1px solid #eee; padding: 3px; font-size: 9px; position: relative; }
+    .cal-day.empty { background: transparent; border: none; }
+    .cal-day.today { border: 2px solid #2e7d32; }
+    .cal-day.sunday { background: #fff5f5; }
+    .cal-day-num { font-size: 11px; font-weight: 700; color: #888; margin-bottom: 2px; }
+    .cal-day.today .cal-day-num { color: #2e7d32; }
+    .cal-task-pill { border-radius: 5px; padding: 1px 4px; margin-bottom: 2px; font-size: 9px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; }
+    .cal-task-pill.postponed { background: #ff9800 !important; }
+    .cal-game-pill { border-radius: 5px; padding: 1px 4px; margin-bottom: 2px; font-size: 9px; line-height: 1.3; background: #fb8c00; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cal-legend { display: flex; flex-wrap: wrap; gap: 10px; padding: 0 16px 14px; font-size: 11px; color: #666; }
+    .cal-legend-item { display: flex; align-items: center; gap: 4px; }
+    .cal-legend-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .cal-reminder-pill { border-radius: 5px; padding: 1px 4px; margin-bottom: 2px; font-size: 9px; line-height: 1.3; background: #6a1b9a; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cal-maint-pill { border-radius: 5px; padding: 1px 4px; margin-bottom: 2px; font-size: 9px; line-height: 1.3; background: #6d4c41; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* ===== TABS ===== */
+    .tabs { display: flex; gap: 8px; }
+    .tab-btn { flex: 1; padding: 9px 4px; border-radius: 10px; border: 1px solid #ddd; background: #fff; color: #666; font-weight: 700; font-size: 12px; cursor: pointer; white-space: normal; line-height: 1.3; }
+    .tab-btn.active { background: #2e7d32; color: #fff; border-color: #2e7d32; }
+
+    /* ===== AUSWERTUNG ===== */
+    .eval-card { background: #fff; border-radius: 14px; border: 1px solid #c8e6c9; overflow: hidden; }
+    .eval-header { background: #2e7d32; color: #fff; padding: 12px 16px; font-weight: 700; }
+    .eval-body { padding: 14px 16px; }
+    .eval-period-toggle { display: flex; gap: 8px; }
+    .eval-period-toggle .tab-btn { flex: 0 0 auto; padding: 6px 14px; }
+    .eval-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #f5f5f5; border-radius: 8px; padding: 6px 10px; margin-bottom: 5px; font-size: 12px; }
+    .eval-row-name { font-weight: 700; color: #444; }
+    .eval-row-stats { color: #666; text-align: right; white-space: nowrap; }
+    .eval-export-row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    .eval-export-btn { padding: 8px 14px; border-radius: 8px; border: none; color: #fff; font-weight: 700; font-size: 12px; cursor: pointer; }
+
+    /* ===== SONSTIGE PFLEGEMASSNAHMEN ===== */
+    .maint-card { background: #fff; border-radius: 14px; border: 1px solid #c8e6c9; overflow: hidden; }
+    .maint-header { background: #2e7d32; color: #fff; padding: 12px 16px; font-weight: 700; }
+    .maint-body { padding: 14px 16px; }
+    .maint-types-info { font-size: 12px; color: #666; margin-bottom: 10px; }
+    .maint-form { background: #f5f5f5; border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin-bottom: 12px; }
+    .maint-form-row { display: flex; gap: 6px; margin-bottom: 6px; }
+    .maint-form-row select, .maint-form-row input { flex: 1; padding: 6px 10px; border-radius: 7px; border: 1px solid #ccc; font-size: 12px; outline: none; font-family: inherit; min-width: 0; }
+    .maint-form textarea { width: 100%; padding: 6px 10px; border-radius: 7px; border: 1px solid #ccc; font-size: 12px; margin-bottom: 8px; outline: none; font-family: inherit; box-sizing: border-box; resize: vertical; }
+    .maint-pending { border-left: 3px solid #fb8c00 !important; background: #fff8f0 !important; }
+    .maint-done-entry { border-left: 3px solid #4caf50 !important; opacity: 0.7; }
+    .btn-maint-done { padding: 3px 10px; border-radius: 7px; border: 1px solid #4caf50; background: #e8f5e9; color: #2e7d32; font-size: 11px; cursor: pointer; }
+    .maint-status-badge { display: inline-block; padding: 2px 7px; border-radius: 8px; font-size: 10px; font-weight: 700; margin-left: 6px; }
+    .maint-status-open { background: #fff3e0; color: #e65100; }
+    .maint-status-done { background: #e8f5e9; color: #2e7d32; }
+
+    /* ===== VORMERKUNG KOMMENDE WOCHEN ===== */
+    .signup-card { background: #fff; border-radius: 14px; border: 1px solid #ce93d8; overflow: hidden; }
+    .signup-header { background: #6a1b9a; color: #fff; padding: 12px 16px; font-weight: 700; }
+    .signup-body { padding: 14px 16px; }
+    .signup-form { background: #f5f5f5; border: 1px solid #ddd; border-radius: 8px; padding: 10px; margin-bottom: 12px; }
+    .signup-form-row { display: flex; gap: 6px; margin-bottom: 6px; }
+    .signup-form-row select, .signup-form-row input { flex: 1; padding: 6px 10px; border-radius: 7px; border: 1px solid #ccc; font-size: 12px; outline: none; font-family: inherit; min-width: 0; }
+    .signup-week-label { font-size: 12px; font-weight: 700; color: #6a1b9a; margin: 10px 0 6px; }
+    .signup-entry { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #f3e5f5; border: 1px solid #e1bee7; border-radius: 8px; padding: 6px 10px; margin-bottom: 5px; font-size: 12px; }
+
+    /* ===== WOCHENVORSCHAU (NÄCHSTE WOCHE) ===== */
+    .next-week-card { background: #fff; border-radius: 14px; border: 1px solid #90caf9; overflow: hidden; }
+    .next-week-header { background: #1565c0; color: #fff; padding: 12px 16px; font-weight: 700; }
+    .next-week-body { padding: 10px 16px; }
+    .next-week-row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; font-size: 12px; }
+    .next-week-row:last-child { border-bottom: none; }
+    .next-week-row.open { color: #e65100; font-weight: 600; }
+
+    /* ===== NAMENS-SCHNELLAUSWAHL ===== */
+    .name-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+    .name-chip { padding: 3px 9px; border-radius: 12px; border: 1px solid #bbb; background: #f5f5f5; font-size: 11px; cursor: pointer; color: #555; }
+    .name-chip:hover { background: #e0e0e0; }
+
+    /* ===== APP TEILEN (QR) ===== */
+    .share-url { font-size: 12px; color: #666; margin-top: 8px; word-break: break-all; }
+
+    /* ===== WETTER-VORHERSAGE (AUTOMATISCH) ===== */
+    .weather-forecast-row { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; }
+    .weather-forecast-day { flex: 1; min-width: 58px; text-align: center; background: #f5f5f5; border-radius: 8px; padding: 6px 4px; font-size: 11px; }
+    .weather-forecast-day .wf-date { font-weight: 700; color: #555; }
+    .weather-forecast-day .wf-rain { color: #0277bd; margin-top: 3px; }
+    .weather-forecast-day .wf-temp { color: #888; margin-top: 2px; }
+    .weather-source { font-size: 10px; color: #aaa; margin-top: 8px; text-align: right; }
+    .weather-loading { font-size: 12px; color: #999; padding: 6px 0; }
+    .weather-fallback-note { font-size: 11px; color: #e65100; margin-bottom: 8px; }
+
+    /* ===== WINTERPAUSE TASK ===== */
+    .task.winter-paused { opacity: 0.6; border-style: dashed !important; }
+    .task-winter-note { font-size: 11px; color: #01579b; margin-top: 4px; background: #e1f5fe; border-radius: 6px; padding: 3px 8px; display: inline-block; }
+
+    /* ===== TAUSCH-FUNKTION ===== */
+    .btn-swap { padding: 4px 10px; border-radius: 7px; border: 1px solid #ab47bc; background: #f3e5f5; color: #6a1b9a; font-size: 11px; cursor: pointer; }
+    .swap-form { margin-top: 10px; padding: 10px 12px; background: #f3e5f5; border-radius: 8px; border: 1px solid #ab47bc; }
+    .swap-form-title { font-size: 12px; font-weight: 600; color: #6a1b9a; margin-bottom: 8px; }
+    .swap-form input[type=text] { width: 100%; padding: 6px 10px; border-radius: 7px; border: 1px solid #ab47bc; font-size: 13px; margin-bottom: 8px; outline: none; font-family: inherit; box-sizing: border-box; }
+    .swap-badge { background: #f3e5f5; border: 1px solid #ab47bc; color: #6a1b9a; border-radius: 8px; padding: 6px 10px; font-size: 12px; margin-top: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .task.swap-active { border: 2px solid #ab47bc !important; }
+
+    /* ===== UTILITY-LEISTE & MEIN NAME ===== */
+    .utility-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .utility-name-group { display: flex; gap: 6px; align-items: center; flex: 1; min-width: 180px; }
+    .utility-name-group input { flex: 1; }
+
+    /* ===== SAISON-ARCHIV ===== */
+    .archive-entry { background: #f5f5f5; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 12px; }
+    .archive-entry-head { display: flex; justify-content: space-between; font-weight: 700; color: #555; }
+    .archive-entry-meta { color: #999; font-size: 11px; margin-top: 2px; margin-bottom: 6px; }
+
+    /* ===== DRUCKANSICHT ===== */
+    .print-header { display: none; }
+    @media print {
+      .hero, .statusbar, .tabs, .admin-card, .staffing-warning, .weather-card,
+      .games-card, .cal-card, .signup-card, .legend, .footer, .winter-banner,
+      .no-print { display: none !important; }
+      .print-header { display: block !important; text-align: center; margin-bottom: 16px; color: #000; }
+      .print-header h2 { font-size: 18px; margin-bottom: 4px; }
+      .print-header div { font-size: 12px; color: #333; }
+      body, .container { background: #fff !important; }
+      .card { box-shadow: none; page-break-inside: avoid; margin-bottom: 14px; }
+      .task-actions, .person-input-row, .btn-postpone, .btn-unpostpone, .btn-swap,
+      .freeday-picker, .postpone-form, .swap-form, .worklog-section,
+      .card-notes-input, .person-remove, .name-chips, .next-week-card { display: none !important; }
+      .person-tag { border: 1px solid #999 !important; color: #000 !important; background: #fff !important; }
+      .bemerkung textarea { border: 1px solid #999 !important; color: #000 !important; background: #fff !important; }
+    }
+
+    /* ===== BESETZUNGS-WARNUNG (ADMIN) ===== */
+    .staffing-warning { background: #fff3e0; border: 2px solid #ff9800; border-radius: 14px; padding: 14px 16px; }
+    .staffing-warning-title { font-weight: 700; color: #e65100; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; font-size: 14px; }
+    .staffing-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #fff; border: 1px solid #ffe0b2; border-radius: 8px; padding: 7px 10px; margin-bottom: 5px; font-size: 12px; }
+    .staffing-item-name { font-weight: 700; color: #e65100; }
+    .staffing-item-when { color: #9e9e9e; font-size: 11px; white-space: nowrap; }
+  </style>
+</head>
+<body>
+<div id="app"><div class="loading"><div class="loading-inner"><div class="loading-icon">⚽</div>Lade Mähplan...</div></div></div>
+
+<!-- Firebase -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+  // ⚠️ HIER DEINE FIREBASE-KONFIGURATION EINTRAGEN (siehe ANLEITUNG.md)
+  const firebaseConfig = {
+    apiKey: "DEIN_API_KEY",
+    authDomain: "DEIN_PROJECT.firebaseapp.com",
+    databaseURL: "https://DEIN_PROJECT-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "DEIN_PROJECT",
+    storageBucket: "DEIN_PROJECT.appspot.com",
+    messagingSenderId: "DEINE_ID",
+    appId: "DEINE_APP_ID"
+  };
+
+  const firebaseApp = initializeApp(firebaseConfig);
+  const db = getDatabase(firebaseApp);
+  const planRef = ref(db, "maehplan");
+
+  const DAYS = ["Mo","Di","Mi","Do","Fr","Sa","So"];
+  const FULL_DAYS = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
+  const ADMIN_PASSWORD = "SVD2025";
+  const TYPE_ICONS = { "mähen": "🌿", "striegeln": "🪮", "beides": "🌿🪮", "duengen": "🧪" };
+  const TYPE_LABELS = { "mähen": "Mähen", "striegeln": "Striegeln", "beides": "Mähen & Striegeln", "duengen": "Düngen" };
+
+  // Sonstige Pflegemaßnahmen (Admin-Eintrag im eigenen Reiter)
+  const MAINTENANCE_TYPES = {
+    "nachsaeen":    { icon: "🌱", label: "Nachsäen" },
+    "besanden":     { icon: "🏖️", label: "Besanden" },
+    "aerifizieren": { icon: "🕳️", label: "Aerifizieren" },
+    "vertikutieren":{ icon: "🍂", label: "Vertikutieren" },
+    "striegeln":    { icon: "🪮", label: "Striegeln" },
+    "duengen":      { icon: "🧪", label: "Düngen" }
+  };
+
+  // Standort SV Dörfleins (Lichtenfels, Oberfranken) für automatische Wettervorhersage
+  const WEATHER_LAT = 50.13;
+  const WEATHER_LON = 11.05;
+
+  const defaultData = {
+    "Platz 1": {
+      colorBg: "#1a3a1a", colorAccent: "#4caf50", colorLight: "#e8f5e9", colorBorder: "#2e7d32",
+      notes: "Hauptspielfeld", bemerkung: "",
+      tasks: [
+        { id: "p1-mow-tue", type: "mähen",     dayIndex: 1, persons: [], done: false },
+        { id: "p1-mow-fri", type: "mähen",     dayIndex: 4, persons: [], done: false },
+        { id: "p1-str",     type: "striegeln", dayIndex: null, persons: [], done: false, freeDay: true, note: "Nur nach Heimspielen – Tag frei wählbar" },
+      ]
+    },
+    "Platz 2": {
+      colorBg: "#1a2e3a", colorAccent: "#29b6f6", colorLight: "#e1f5fe", colorBorder: "#0277bd",
+      notes: "Trainingsplatz", bemerkung: "",
+      tasks: [
+        { id: "p2-mow-mon", type: "mähen",     dayIndex: 0, persons: [], done: false },
+        { id: "p2-mow-thu", type: "mähen",     dayIndex: 3, persons: [], done: false },
+        { id: "p2-str",     type: "striegeln", dayIndex: 0, persons: [], done: false },
+      ]
+    },
+    "Platz 3": {
+      colorBg: "#2a2a1a", colorAccent: "#ffc107", colorLight: "#fff8e1", colorBorder: "#f57f17",
+      notes: "Nebenplatz – max. 1x/Woche, kein Sonntag", bemerkung: "",
+      tasks: [
+        { id: "p3-both", type: "beides", dayIndex: 2, persons: [], done: false, note: "Mähen & Striegeln am selben Tag" },
+      ]
+    },
+    _homeGames: [], // { id, date: "YYYY-MM-DD", time: "HH:MM", opponent, field: "Platz 1"|"Platz 2"|"Platz 3" }
+    _weather: { rainChance: 0, frost: false, heat: false }, // Manueller Fallback, falls automatische Vorhersage nicht verfügbar ist
+    _worklog: [], // { id, field, type, date, person, duration, note }
+    _maintenanceLog: [], // { id, field, type, date, person, note } – Nachsäen/Besanden/Aerifizieren/Vertikutieren/Striegeln (Winter)
+    _currentKW: null, // { week, year } – aktive Plan-Woche, wird beim ersten Laden auf die echte aktuelle KW gesetzt
+    _futureSignups: [], // { id, fieldName, taskId, week, year, person } – Vormerkungen für kommende Wochen
+    _seasonArchive: [] // { id, label, archivedAt, totalEntries, totalHours, maintenanceCount, worklog: [...], maintenanceLog: [...] }
+  };
+
+  const MONTHS_NO_MOW = [11, 12, 1, 2]; // Nov, Dez, Jan, Feb (Winterpause)
+
+  let appData = null;
+  let isAdmin = false;
+  let saving = false;
+  let lastSaved = null;
+  let postponeModes = {};
+  let worklogForms = {};
+  let showWorklogHistory = false;
+  let calendarDate = new Date(); calendarDate.setDate(1); // 1. des aktuell angezeigten Monats
+  let activeTab = "plan"; // "plan" | "pflege"
+  let weatherForecast = null;      // automatisch geladene Vorhersage (Open-Meteo)
+  let weatherForecastError = false; // true, wenn automatischer Abruf fehlgeschlagen ist
+  let weatherFetchStarted = false;
+  let myTaskCheckDone = false;
+  let evalPeriod = "all"; // "all" | "month" – für Auswertung
+  let swapModes = {}; // Tausch-Anfrage-Formular pro Aufgabe (Toggle)
+  let myName = ""; // für lokale Erinnerungsfunktion (in localStorage gespeichert, falls verfügbar)
+  try { myName = localStorage.getItem("maehplan_myname") || ""; } catch (e) {}
+
+  // ---- Firebase ----
+  onValue(planRef, (snapshot) => {
+    const val = snapshot.val();
+    if (val) {
+      const loaded = JSON.parse(val);
+      // Migration: ensure new keys exist for plans saved before this update
+      appData = { ...JSON.parse(JSON.stringify(defaultData)), ...loaded };
+      if (!appData._homeGames) appData._homeGames = [];
+      if (!appData._weather) appData._weather = { rainChance: 0, frost: false, heat: false };
+      if (!appData._worklog) appData._worklog = [];
+      if (!appData._maintenanceLog) appData._maintenanceLog = [];
+      if (!appData._currentKW) {
+        const now = new Date();
+        appData._currentKW = { week: getISOWeek(now), year: now.getFullYear() };
+      }
+      if (!appData._futureSignups) appData._futureSignups = [];
+      if (!appData._seasonArchive) appData._seasonArchive = [];
+    } else {
+      appData = JSON.parse(JSON.stringify(defaultData));
+    }
+    render();
+    if (!weatherFetchStarted) {
+      weatherFetchStarted = true;
+      fetchWeatherForecast();
+    }
+    if (!myTaskCheckDone) {
+      myTaskCheckDone = true;
+      checkMyTasksToday();
+    }
+  });
+
+  function saveData() {
+    saving = true; renderStatus();
+    set(planRef, JSON.stringify(appData)).then(() => {
+      lastSaved = new Date(); saving = false; renderStatus();
+    }).catch(() => { saving = false; renderStatus(); });
+  }
+
+  // ---- Helpers ----
+  function el(id) { return document.getElementById(id); }
+
+  function renderStatus() {
+    const bar = el("statusbar");
+    if (!bar) return;
+    bar.className = "statusbar" + (saving ? " saving" : "");
+    bar.textContent = saving ? "💾 Wird gespeichert..."
+      : lastSaved ? `✅ Alle sehen denselben Plan · Gespeichert ${lastSaved.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}`
+      : "📋 Gemeinsamer Plan – trage deinen Namen ein oder verschiebe Aufgaben bei Regen";
+  }
+
+  function togglePostponeMode(taskId) {
+    postponeModes[taskId] = !postponeModes[taskId];
+    render();
+  }
+
+  function applyPostpone(fieldName, taskId) {
+    const dayVal = el("pp-day-" + taskId).value;
+    const reason = el("pp-reason-" + taskId).value;
+    if (!dayVal) return;
+    const field = appData[fieldName];
+    field.tasks = field.tasks.map(t => t.id === taskId ? { ...t, postponedTo: parseInt(dayVal), postponeReason: reason } : t);
+    postponeModes[taskId] = false;
+    saveData();
+  }
+
+  function cancelPostpone(fieldName, taskId) {
+    const field = appData[fieldName];
+    field.tasks = field.tasks.map(t => t.id === taskId ? { ...t, postponedTo: undefined, postponeReason: undefined } : t);
+    saveData();
+  }
+
+  // ---- Tausch-Funktion ----
+  function toggleSwapMode(taskId) {
+    swapModes[taskId] = !swapModes[taskId];
+    render();
+  }
+
+  function applySwapRequest(fieldName, taskId) {
+    const note = el("swap-note-" + taskId).value.trim();
+    const field = appData[fieldName];
+    field.tasks = field.tasks.map(t => t.id === taskId ? { ...t, swapRequested: true, swapNote: note } : t);
+    swapModes[taskId] = false;
+    saveData();
+  }
+
+  function cancelSwapRequest(fieldName, taskId) {
+    const field = appData[fieldName];
+    field.tasks = field.tasks.map(t => t.id === taskId ? { ...t, swapRequested: false, swapNote: "" } : t);
+    saveData();
+  }
+
+  function toggleDone(fieldName, taskId) {
+    const field = appData[fieldName];
+    field.tasks = field.tasks.map(t => t.id === taskId ? { ...t, done: !t.done } : t);
+    saveData();
+  }
+
+  function addPerson(fieldName, taskId, inputId) {
+    const input = el(inputId);
+    const name = input.value.trim(); if (!name) return;
+    const field = appData[fieldName];
+    field.tasks = field.tasks.map(t => t.id === taskId ? { ...t, persons: [...(t.persons||[]), name] } : t);
+    input.value = "";
+    saveData();
+  }
+
+  function removePerson(fieldName, taskId, idx) {
+    const field = appData[fieldName];
+    field.tasks = field.tasks.map(t => t.id === taskId ? { ...t, persons: t.persons.filter((_,i) => i !== idx) } : t);
+    saveData();
+  }
+
+  function setFreeDay(fieldName, taskId, day) {
+    const field = appData[fieldName];
+    field.tasks = field.tasks.map(t => t.id === taskId ? { ...t, dayIndex: day } : t);
+    saveData();
+  }
+
+  function updateBemerkung(fieldName, val) {
+    appData[fieldName].bemerkung = val;
+    saveData();
+  }
+
+  function updateNotes(fieldName, val) {
+    appData[fieldName].notes = val;
+  }
+
+  function resetWeek() {
+    if (!confirm("Neue Woche starten? Alle Erledigungen, Verschiebungen und Namen der aktuellen Woche werden zurückgesetzt.")) return;
+    appData._currentKW = advanceKW(appData._currentKW || (() => { const n = new Date(); return { week: getISOWeek(n), year: n.getFullYear() }; })());
+    const newKey = appData._currentKW.year * 100 + appData._currentKW.week;
+    for (const [k, f] of Object.entries(appData)) {
+      if (k.startsWith("_")) continue;
+      f.bemerkung = "";
+      f.tasks = f.tasks.map(t => {
+        // Vormerkungen für die neue aktive Woche direkt übernehmen
+        const matching = (appData._futureSignups || [])
+          .filter(s => s.fieldName === k && s.taskId === t.id && (s.year * 100 + s.week) === newKey);
+        const pre = matching.map(s => s.person);
+        const dayOverride = matching.find(s => s.day !== undefined && s.day !== null);
+        if (dayOverride) {
+          const normalDay = (t.dayIndex !== null && t.dayIndex !== undefined) ? FULL_DAYS[t.dayIndex] : "dem Standardtag";
+          return { ...t, persons: pre, done: false, postponedTo: dayOverride.day, postponeReason: `Vormerkung: ${dayOverride.person} wollte ${FULL_DAYS[dayOverride.day]} statt ${normalDay}` };
+        }
+        return { ...t, persons: pre, done: false, postponedTo: undefined, postponeReason: undefined };
+      });
+    }
+    // Übernommene und überholte Vormerkungen entfernen (alles <= neue aktive Woche)
+    appData._futureSignups = (appData._futureSignups || []).filter(s => (s.year * 100 + s.week) > newKey);
+    // Offene (nicht erledigte) Pflegeaufgaben in die neue Woche übertragen
+    const newMonday = getDateOfISOWeek(appData._currentKW.week, appData._currentKW.year);
+    const newMondayStr = newMonday.toISOString().slice(0,10);
+    appData._maintenanceLog = (appData._maintenanceLog || []).map(m => {
+      if (m.done === false) return { ...m, date: newMondayStr, carriedOver: true };
+      return m;
+    });
+    saveData();
+  }
+
+  function handleAdminLogin() {
+    const pw = el("admin-pw").value;
+    if (pw === ADMIN_PASSWORD) { isAdmin = true; el("admin-error").style.display = "none"; render(); }
+    else { el("admin-error").style.display = "block"; }
+  }
+
+  // ---- Heimspiele ----
+  function addHomeGame() {
+    const date = el("game-date").value;
+    const time = el("game-time").value;
+    const team = el("game-team").value.trim();
+    const opponent = el("game-opponent").value.trim();
+    const field = el("game-field").value;
+    if (!date) return;
+    appData._homeGames = appData._homeGames || [];
+    appData._homeGames.push({ id: "g" + Date.now(), date, time: time || "", team: team || "", opponent: opponent || "Gegner", field });
+    appData._homeGames.sort((a,b) => a.date.localeCompare(b.date) || (a.time||"").localeCompare(b.time||""));
+    el("game-date").value = ""; el("game-time").value = ""; el("game-opponent").value = "";
+    saveData();
+  }
+
+  function removeHomeGame(id) {
+    appData._homeGames = (appData._homeGames || []).filter(g => g.id !== id);
+    saveData();
+  }
+
+  // Findet nächstes Heimspiel für ein gegebenes Feld (heute oder zukünftig)
+  function nextHomeGameForField(fieldName) {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const games = (appData._homeGames || [])
+      .filter(g => g.field === fieldName)
+      .map(g => ({ ...g, d: new Date(g.date + "T00:00:00") }))
+      .filter(g => g.d >= today)
+      .sort((a,b) => a.d - b.d);
+    return games[0] || null;
+  }
+
+  // Findet Heimspiel, das gestern/vorgestern war (für Striegel-Vorschlag)
+  function recentHomeGameForField(fieldName) {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const games = (appData._homeGames || [])
+      .filter(g => g.field === fieldName)
+      .map(g => ({ ...g, d: new Date(g.date + "T00:00:00") }))
+      .filter(g => {
+        const diffDays = Math.round((today - g.d) / 86400000);
+        return diffDays >= 0 && diffDays <= 2;
+      })
+      .sort((a,b) => b.d - a.d);
+    return games[0] || null;
+  }
+
+  // ---- Wetter (automatisch via Open-Meteo, kein API-Key nötig) ----
+  function fetchWeatherForecast() {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${WEATHER_LAT}&longitude=${WEATHER_LON}`
+      + `&daily=precipitation_probability_max,temperature_2m_max,temperature_2m_min`
+      + `&timezone=Europe%2FBerlin&forecast_days=5`;
+    fetch(url)
+      .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(data => {
+        if (!data || !data.daily || !Array.isArray(data.daily.time)) throw new Error("Unerwartetes Format");
+        weatherForecast = data;
+        weatherForecastError = false;
+        render();
+      })
+      .catch(() => {
+        // Automatischer Abruf nicht möglich (z.B. offline/CORS) -> manueller Fallback bleibt nutzbar
+        weatherForecast = null;
+        weatherForecastError = true;
+        render();
+      });
+  }
+
+  // Manueller Fallback (nur falls automatische Vorhersage nicht verfügbar ist)
+  function updateWeather(field, value) {
+    appData._weather = appData._weather || { rainChance: 0, frost: false, heat: false };
+    if (field === "rainChance") appData._weather.rainChance = parseInt(value) || 0;
+    if (field === "frost") appData._weather.frost = value;
+    if (field === "heat") appData._weather.heat = value;
+    saveData();
+  }
+
+  function isWinterMonth(date) {
+    const m = (date || new Date()).getMonth() + 1; // 1-12
+    return MONTHS_NO_MOW.includes(m);
+  }
+
+  // Häufigste Namen aus dem Arbeitsprotokoll (für Schnellauswahl-Chips)
+  function getFrequentNames(limit) {
+    const log = appData._worklog || [];
+    const counts = {};
+    log.forEach(w => {
+      const p = (w.person || "").trim();
+      if (p) counts[p] = (counts[p] || 0) + 1;
+    });
+    return Object.entries(counts).sort((a,b) => b[1] - a[1]).slice(0, limit || 6).map(([name]) => name);
+  }
+
+  // Liegt die aktive Plan-Woche (appData._currentKW) bereits hinter der echten aktuellen Woche zurück?
+  function isPlanWeekOverdue() {
+    const now = new Date();
+    const real = { week: getISOWeek(now), year: now.getFullYear() };
+    const cur = appData._currentKW || real;
+    return (cur.year * 100 + cur.week) < (real.year * 100 + real.week);
+  }
+
+  // ---- Besetzungs-Warnung (Admin) ----
+  // Tage bis zum nächsten Vorkommen eines Wochentags (0=Mo..6=So), 0 = heute
+  function daysUntilWeekday(targetDayIdx) {
+    const todayIdx = (new Date().getDay() + 6) % 7; // 0=Mo..6=So
+    let diff = targetDayIdx - todayIdx;
+    if (diff < 0) diff += 7;
+    return diff;
+  }
+
+  function whenLabel(diff) {
+    if (diff === 0) return "heute";
+    if (diff === 1) return "morgen";
+    return `in ${diff} Tagen`;
+  }
+
+  // Liefert alle anstehenden Aufgaben (diese Woche), die noch ohne eingetragene Person sind
+  function getUnstaffedTasks() {
+    const winter = isWinterMonth();
+    const result = [];
+    Object.entries(appData).filter(([k]) => !k.startsWith("_")).forEach(([fieldName, field]) => {
+      field.tasks.forEach(t => {
+        const effectiveDay = t.postponedTo !== undefined ? t.postponedTo : t.dayIndex;
+        if (effectiveDay === null || effectiveDay === undefined) return; // Tag noch offen (freeDay)
+        const isPauseType = (t.type === "mähen" || t.type === "beides" || t.type === "striegeln");
+        if (winter && isPauseType) return; // Winterpause - keine Warnung
+        if (t.done) return;
+        if (t.swapRequested) {
+          result.push({ fieldName, task: t, dayIndex: effectiveDay, diff: daysUntilWeekday(effectiveDay), swap: true });
+          return;
+        }
+        if ((t.persons || []).length > 0) return;
+        result.push({ fieldName, task: t, dayIndex: effectiveDay, diff: daysUntilWeekday(effectiveDay), swap: false });
+      });
+    });
+    result.sort((a,b) => a.diff - b.diff);
+    return result;
+  }
+
+  // Uhrzeit minus X Stunden (für "Abstreuen vor Heimspiel")
+  function subtractHours(timeStr, hours) {
+    const parts = (timeStr || "").split(":");
+    const h = parseInt(parts[0], 10), m = parseInt(parts[1], 10) || 0;
+    if (isNaN(h)) return null;
+    let total = h * 60 + m - hours * 60;
+    const prevDay = total < 0;
+    if (prevDay) total += 24 * 60;
+    const hh = String(Math.floor(total / 60) % 24).padStart(2, "0");
+    const mm = String(total % 60).padStart(2, "0");
+    return { time: `${hh}:${mm}`, prevDay };
+  }
+
+  // ---- Erinnerung für eigene Aufgaben (lokal, gerätebasiert – kein Server-Push) ----
+  function saveMyName(name) {
+    myName = (name || "").trim();
+    try { localStorage.setItem("maehplan_myname", myName); } catch (e) {}
+  }
+
+  function enableNotifications() {
+    if (typeof Notification === "undefined") {
+      alert("Benachrichtigungen werden von diesem Browser/Gerät nicht unterstützt.");
+      return;
+    }
+    Notification.requestPermission().then(() => {
+      checkMyTasksToday();
+      render();
+    });
+  }
+
+  // Beim Öffnen der App: prüft, ob heute (echtes Datum) eine Aufgabe mit "meinem" Namen ansteht
+  function checkMyTasksToday() {
+    if (!myName) return;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    const todayStr = new Date().toISOString().slice(0,10);
+    try { if (localStorage.getItem("maehplan_notified_" + todayStr)) return; } catch (e) {}
+
+    const todayIdx = (new Date().getDay() + 6) % 7; // 0=Mo..6=So
+    const matches = [];
+    Object.entries(appData).filter(([k]) => !k.startsWith("_")).forEach(([fieldName, field]) => {
+      field.tasks.forEach(t => {
+        if (t.done) return;
+        const effectiveDay = t.postponedTo !== undefined ? t.postponedTo : t.dayIndex;
+        if (effectiveDay !== todayIdx) return;
+        if ((t.persons || []).some(p => p.trim().toLowerCase() === myName.toLowerCase())) {
+          matches.push(`${fieldName} – ${TYPE_LABELS[t.type]}`);
+        }
+      });
+    });
+
+    if (matches.length > 0) {
+      try { new Notification("⚽ SV Dörfleins Mähplan", { body: "Heute für dich eingetragen: " + matches.join(", ") }); } catch (e) {}
+      try { localStorage.setItem("maehplan_notified_" + todayStr, "1"); } catch (e) {}
+    }
+  }
+
+  // ---- Arbeitsprotokoll ----
+  function toggleWorklogForm(taskId) {
+    worklogForms[taskId] = !worklogForms[taskId];
+    render();
+  }
+
+  function saveWorklogEntry(fieldName, taskId) {
+    const task = appData[fieldName].tasks.find(t => t.id === taskId);
+    const person = el("wl-person-" + taskId).value.trim();
+    const duration = el("wl-duration-" + taskId).value.trim();
+    const note = el("wl-note-" + taskId).value.trim();
+    if (!person) return;
+    appData._worklog = appData._worklog || [];
+    appData._worklog.unshift({
+      id: "w" + Date.now(),
+      field: fieldName,
+      type: task.type,
+      date: new Date().toISOString().slice(0,10),
+      person, duration, note
+    });
+    worklogForms[taskId] = false;
+    saveData();
+  }
+
+  function deleteWorklogEntry(id) {
+    appData._worklog = (appData._worklog || []).filter(w => w.id !== id);
+    saveData();
+  }
+
+  // ---- Sonstige Pflegemaßnahmen (Nachsäen, Besanden, Aerifizieren, Vertikutieren, Striegeln, Düngen) ----
+  function addMaintenance() {
+    const field = el("maint-field").value;
+    const type = el("maint-type").value;
+    const date = el("maint-date").value || new Date().toISOString().slice(0,10);
+    const person = el("maint-person").value.trim();
+    const note = el("maint-note").value.trim();
+    if (!field || !type) return;
+    appData._maintenanceLog = appData._maintenanceLog || [];
+    appData._maintenanceLog.push({ id: "m" + Date.now(), field, type, date, person, note, done: false });
+    el("maint-date").value = ""; el("maint-person").value = ""; el("maint-note").value = "";
+    saveData();
+  }
+
+  function toggleMaintenanceDone(id) {
+    appData._maintenanceLog = (appData._maintenanceLog || []).map(m =>
+      m.id === id ? { ...m, done: !m.done } : m
+    );
+    saveData();
+  }
+
+  function deleteMaintenance(id) {
+    appData._maintenanceLog = (appData._maintenanceLog || []).filter(m => m.id !== id);
+    saveData();
+  }
+
+  // ---- Vormerkung für kommende Wochen ----
+  function addFutureSignup() {
+    const taskVal = el("sign-task").value; // "Platz X::taskId"
+    const weekVal = el("sign-week").value; // "year-week"
+    const dayVal = el("sign-day").value; // "" oder "0".."5" – optionaler Wunschtag
+    const person = el("sign-name").value.trim();
+    if (!taskVal || !weekVal || !person) return;
+    const [fieldName, taskId] = taskVal.split("::");
+    const [year, week] = weekVal.split("-").map(Number);
+    const entry = { id: "f" + Date.now(), fieldName, taskId, week, year, person };
+    if (dayVal !== "") entry.day = Number(dayVal);
+    appData._futureSignups = appData._futureSignups || [];
+    appData._futureSignups.push(entry);
+    el("sign-name").value = "";
+    saveData();
+  }
+
+  function removeFutureSignup(id) {
+    appData._futureSignups = (appData._futureSignups || []).filter(s => s.id !== id);
+    saveData();
+  }
+
+  function setTab(tab) {
+    activeTab = tab;
+    render();
+  }
+
+  // ---- Auswertung: Hilfsfunktionen ----
+
+  // "1:20" -> 1.333h, "1,5" -> 1.5h, "90" -> 90h (Eingabe als Stunden), leer -> 0
+  function parseDuration(str) {
+    if (!str) return 0;
+    const s = String(str).trim().replace(",", ".");
+    if (s.includes(":")) {
+      const parts = s.split(":");
+      const h = parseInt(parts[0], 10) || 0;
+      const m = parseInt(parts[1], 10) || 0;
+      return h + m / 60;
+    }
+    const num = parseFloat(s);
+    return isNaN(num) ? 0 : num;
+  }
+
+  function formatHours(h) {
+    const totalMin = Math.round((h || 0) * 60);
+    const hh = Math.floor(totalMin / 60);
+    const mm = totalMin % 60;
+    return mm === 0 ? `${hh} h` : `${hh}:${String(mm).padStart(2,"0")} h`;
+  }
+
+  function inEvalPeriod(dateStr) {
+    if (evalPeriod === "all") return true;
+    if (!dateStr) return false;
+    const d = new Date(dateStr + "T00:00:00");
+    const now = new Date();
+    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  }
+
+  function computeEvaluation() {
+    const log = (appData._worklog || []).filter(w => inEvalPeriod(w.date));
+    const maint = (appData._maintenanceLog || []).filter(m => inEvalPeriod(m.date));
+    const games = (appData._homeGames || []).filter(g => inEvalPeriod(g.date));
+
+    let totalHours = 0;
+    const byPerson = {};
+    const byField = {};
+
+    log.forEach(w => {
+      const h = parseDuration(w.duration);
+      totalHours += h;
+
+      const person = w.person || "Unbekannt";
+      if (!byPerson[person]) byPerson[person] = { entries: 0, hours: 0 };
+      byPerson[person].entries++; byPerson[person].hours += h;
+
+      if (!byField[w.field]) byField[w.field] = { entries: 0, hours: 0, "mähen": 0, "striegeln": 0, "beides": 0 };
+      byField[w.field].entries++; byField[w.field].hours += h;
+      if (byField[w.field][w.type] !== undefined) byField[w.field][w.type]++;
+    });
+
+    const maintByType = {};
+    maint.forEach(m => { maintByType[m.type] = (maintByType[m.type] || 0) + 1; });
+
+    return { log, maint, games, totalHours, byPerson, byField, maintByType };
+  }
+
+  // ---- CSV Export (für Vorstandssitzung / Saisonbericht) ----
+  function downloadCSV(filename, rows) {
+    const csv = rows.map(r => r.map(cell => {
+      const s = String(cell ?? "");
+      if (s.includes(";") || s.includes('"') || s.includes("\n")) {
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+      return s;
+    }).join(";")).join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportWorklogCSV() {
+    const log = appData._worklog || [];
+    const rows = [["Datum","Platz","Taetigkeit","Person","Dauer","Bemerkung"]];
+    [...log].reverse().forEach(w => {
+      rows.push([w.date, w.field, TYPE_LABELS[w.type] || w.type, w.person || "", w.duration || "", w.note || ""]);
+    });
+    downloadCSV("arbeitsprotokoll_sv_doerfleins.csv", rows);
+  }
+
+  function exportMaintenanceCSV() {
+    const log = appData._maintenanceLog || [];
+    const rows = [["Datum","Platz","Massnahme","Person","Bemerkung"]];
+    [...log].sort((a,b) => a.date.localeCompare(b.date)).forEach(m => {
+      const mt = MAINTENANCE_TYPES[m.type] || { label: m.type };
+      rows.push([m.date, m.field, mt.label, m.person || "", m.note || ""]);
+    });
+    downloadCSV("pflegemassnahmen_sv_doerfleins.csv", rows);
+  }
+
+  // ---- Druckansicht ----
+  function printWeek() {
+    window.print();
+  }
+
+  // ---- Backup-Export (kompletter Datenstand als JSON) ----
+  function exportBackupJSON() {
+    const json = JSON.stringify(appData, null, 2);
+    const blob = new Blob([json], { type: "application/json;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const dateStr = new Date().toISOString().slice(0,10);
+    a.href = url; a.download = `maehplan-backup-${dateStr}.json`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // ---- Saison-Archiv ----
+  function archiveSeason() {
+    const label = prompt("Bezeichnung für die archivierte Saison (z.B. 2025/26):", "");
+    if (label === null) return;
+    if (!confirm(`Saison${label ? ` "${label}"` : ""} archivieren? Arbeitsprotokoll & Pflegemaßnahmen werden gespeichert und danach zurückgesetzt.`)) return;
+
+    const worklog = appData._worklog || [];
+    const maint = appData._maintenanceLog || [];
+    let totalHours = 0;
+    worklog.forEach(w => { totalHours += parseDuration(w.duration); });
+
+    appData._seasonArchive = appData._seasonArchive || [];
+    appData._seasonArchive.unshift({
+      id: "season" + Date.now(),
+      label: label || `Archiviert am ${formatDate(new Date().toISOString().slice(0,10))}`,
+      archivedAt: new Date().toISOString().slice(0,10),
+      totalEntries: worklog.length,
+      totalHours,
+      maintenanceCount: maint.length,
+      worklog,
+      maintenanceLog: maint
+    });
+    appData._worklog = [];
+    appData._maintenanceLog = [];
+    saveData();
+  }
+
+  function exportArchivedCSV(seasonId) {
+    const season = (appData._seasonArchive || []).find(s => s.id === seasonId);
+    if (!season) return;
+    const rows = [["Datum","Platz","Taetigkeit","Person","Dauer","Bemerkung"]];
+    [...season.worklog].reverse().forEach(w => {
+      rows.push([w.date, w.field, TYPE_LABELS[w.type] || w.type, w.person || "", w.duration || "", w.note || ""]);
+    });
+    downloadCSV(`arbeitsprotokoll_${(season.label||"saison").replace(/[^a-zA-Z0-9äöüÄÖÜß]+/g,"_")}.csv`, rows);
+  }
+
+
+  // ---- RENDER ----
+  function render() {
+    if (!appData) return;
+    if (activeTab === "auswertung" && !isAdmin) activeTab = "plan"; // Schutz: Tab nur für Admin
+    const fieldEntries = Object.entries(appData).filter(([k]) => !k.startsWith("_"));
+    const totalTasks = fieldEntries.reduce((s,[,f]) => s + f.tasks.length, 0);
+    const doneTasks  = fieldEntries.reduce((s,[,f]) => s + f.tasks.filter(t=>t.done).length, 0);
+    const printWeekInfo = getActiveWeekInfo();
+
+    document.getElementById("app").innerHTML = `
+    <div class="hero">
+      <div class="hero-lines"></div>
+      <div class="hero-inner">
+        <img class="hero-logo" src="logo.png" alt="SV Dörfleins e.V. Logo" />
+        <h1>SV Dörfleins</h1>
+        <div class="hero-sub">Mäh- & Striegelplan</div>
+        <div class="hero-stats">
+          <div><div class="stat-val">3</div><div class="stat-label">Plätze</div></div>
+          <div><div class="stat-val">${totalTasks}</div><div class="stat-label">Aufgaben gesamt</div></div>
+          <div><div class="stat-val">${doneTasks}/${totalTasks}</div><div class="stat-label">Erledigt</div></div>
+        </div>
+      </div>
+    </div>
+    <div id="statusbar" class="statusbar">📋 Gemeinsamer Plan – trage deinen Namen ein oder verschiebe Aufgaben bei Regen</div>
+    <div class="container">
+      <div class="print-header">
+        <h2>SV Dörfleins – Wochenplan</h2>
+        <div>KW ${printWeekInfo.kw} (${printWeekInfo.label}) · Gedruckt am ${new Date().toLocaleDateString("de-DE")}</div>
+      </div>
+      ${renderAdminPanel()}
+      ${renderStaffingWarning()}
+      ${renderUtilityBar()}
+      ${renderTabs()}
+      ${activeTab === 'plan' ? `
+        ${renderWeatherCard()}
+        ${renderHomeGamesCard()}
+        ${renderMonthCalendar()}
+        ${fieldEntries.map(([name, field]) => renderFieldCard(name, field)).join("")}
+        ${renderFutureSignupsCard()}
+        ${renderNextWeekPreview()}
+        ${renderTopHelpersCard()}
+        ${renderWorklogHistory()}
+        ${renderLegend()}
+      ` : activeTab === 'pflege' ? renderMaintenanceTab() : `${renderEvaluationCard()}${renderSeasonArchive()}${renderShareCard()}`}
+      <div class="footer">Plan wird automatisch für alle Mitglieder gespeichert · SV Dörfleins 2025/26</div>
+    </div>`;
+
+    bindEvents();
+    renderStatus();
+  }
+
+  function renderStaffingWarning() {
+    if (!isAdmin) return "";
+    const unstaffed = getUnstaffedTasks();
+    if (unstaffed.length === 0) return "";
+    return `
+    <div class="staffing-warning">
+      <div class="staffing-warning-title">⚠️ Noch nicht besetzte Aufgaben & Tauschgesuche</div>
+      ${unstaffed.map(u => `
+        <div class="staffing-item">
+          <div><span class="staffing-item-name">${u.fieldName}</span> – ${u.swap ? "🔄 Tausch gesucht: " : ""}${TYPE_ICONS[u.task.type]} ${TYPE_LABELS[u.task.type]}${u.swap && u.task.swapNote ? ` (${u.task.swapNote})` : ""}</div>
+          <div class="staffing-item-when">${FULL_DAYS[u.dayIndex]} · ${whenLabel(u.diff)}</div>
+        </div>`).join("")}
+      <div class="admin-hint" style="margin-top:6px;">Bitte Mitglieder erinnern, sich einzutragen – oder selbst eine Person eintragen.</div>
+    </div>`;
+  }
+
+  // Persönliche Einsatz-Übersicht für "Mein Name" (falls Protokoll-Einträge vorhanden)
+  function renderMyStats() {
+    if (!myName) return "";
+    const log = appData._worklog || [];
+    const mine = log.filter(w => (w.person || "").trim().toLowerCase() === myName.toLowerCase());
+    if (mine.length === 0) return "";
+    let hours = 0;
+    mine.forEach(w => { hours += parseDuration(w.duration); });
+    return `<div class="admin-hint" style="margin-top:8px;">📊 <strong>Deine Einsätze (${myName}):</strong> ${mine.length}× · ${formatHours(hours)} diese Saison</div>`;
+  }
+
+  function renderUtilityBar() {
+    const safeMyName = (myName || "").replace(/"/g, "&quot;");
+    let notifBtn = "";
+    if (typeof Notification !== "undefined") {
+      const status = Notification.permission;
+      const label = status === "granted" ? "🔔 Aktiv" : status === "denied" ? "🔕 Blockiert" : "🔔 Aktivieren";
+      notifBtn = `<button class="btn-logout" onclick="window._enableNotifications()" title="Erinnerung an eigene Aufgaben (nur bei geöffneter App)">${label}</button>`;
+    }
+    return `
+    <div class="admin-card utility-bar">
+      <button class="btn-logout no-print" onclick="window._printWeek()">🖨️ Wochenplan drucken</button>
+      <div class="utility-name-group">
+        <input type="text" id="my-name" class="admin-pw-input" value="${safeMyName}" placeholder="Mein Name (für Erinnerung)" onchange="window._saveMyName(this.value)" />
+        ${notifBtn}
+      </div>
+      ${isAdmin ? `<button class="btn-logout" onclick="window._exportBackupJSON()">💾 Backup (JSON)</button>` : ""}
+    </div>
+    ${renderMyStats()}`;
+  }
+
+  function renderTabs() {
+    const maintCount = (appData._maintenanceLog || []).length;
+    let tabsHtml = `
+      <button class="tab-btn ${activeTab==='plan'?'active':''}" onclick="window._setTab('plan')">📅 Mähplan</button>
+      <button class="tab-btn ${activeTab==='pflege'?'active':''}" onclick="window._setTab('pflege')">🌱 Sonstige Pflege${maintCount ? ' ('+maintCount+')' : ''}</button>`;
+    if (isAdmin) {
+      tabsHtml += `<button class="tab-btn ${activeTab==='auswertung'?'active':''}" onclick="window._setTab('auswertung')">📊 Auswertung</button>`;
+    }
+    return `<div class="tabs">${tabsHtml}</div>`;
+  }
+
+  function renderAdminPanel() {
+    if (isAdmin) return `
+    <div class="admin-card">
+      <div class="admin-active">
+        <div class="admin-active-label">🔓 Admin-Modus aktiv</div>
+        <div class="admin-btns">
+          <button class="btn-newweek" onclick="window._resetWeek()">🔄 Neue Woche starten</button>
+          <button class="btn-logout" onclick="window._adminLogout()">Abmelden</button>
+        </div>
+      </div>
+      ${isPlanWeekOverdue() ? `<div class="admin-hint" style="color:#e65100;margin-top:8px;">⚠️ Die angezeigte Plan-Woche (KW ${appData._currentKW.week}) liegt hinter der echten aktuellen Kalenderwoche zurück – Zeit für "Neue Woche starten"?</div>` : ""}
+    </div>`;
+    return `
+    <div class="admin-card">
+      <div class="admin-login-title">🔒 Admin-Zugang (Vorstand)</div>
+      <div class="admin-login-row">
+        <input id="admin-pw" type="password" class="admin-pw-input" placeholder="Passwort..." onkeydown="if(event.key==='Enter') window._adminLogin()" />
+        <button class="btn-login" onclick="window._adminLogin()">Anmelden</button>
+      </div>
+      <div id="admin-error" class="admin-error" style="display:none">Falsches Passwort</div>
+      <div class="admin-hint">Mitglieder können Namen eintragen & Aufgaben verschieben – ohne Anmeldung.</div>
+    </div>`;
+  }
+
+  function renderFieldCard(name, field) {
+    const c = { bg: field.colorBg, accent: field.colorAccent, light: field.colorLight, border: field.colorBorder };
+    const weekMap = {};
+    field.tasks.forEach(t => {
+      const day = t.postponedTo !== undefined ? t.postponedTo : t.dayIndex;
+      if (day !== null && day !== undefined) { if (!weekMap[day]) weekMap[day] = []; weekMap[day].push(t); }
+    });
+    const weekInfo = getActiveWeekInfo();
+    return `
+    <div class="card" style="border: 2px solid ${c.border}">
+      <div class="card-header" style="background:${c.bg}">
+        <div>
+          <div class="card-label">SV Dörfleins</div>
+          <div class="card-title">${name}</div>
+          ${isAdmin
+            ? `<input class="card-notes-input" value="${field.notes}" onchange="window._updateNotes('${name}',this.value)" />`
+            : `<div class="card-notes">${field.notes}</div>`
+          }
+        </div>
+        <div class="card-badges">
+          <div class="badge" style="background:${c.accent};color:${c.bg}">KW ${weekInfo.kw}</div>
+          ${field.tasks.map(t => `<div class="badge" style="background:${t.done?'#4caf50':c.accent};color:${c.bg}">${TYPE_ICONS[t.type]} ${t.done?'✓ erledigt':TYPE_LABELS[t.type]}</div>`).join("")}
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="section-label">Aufgaben dieser Woche</div>
+        ${field.tasks.map(t => renderTask(name, t, c)).join("")}
+      </div>
+      <div class="week">
+        <div class="section-label">Wochenvorschau · KW ${weekInfo.kw} (${weekInfo.label})</div>
+        <div class="week-grid">
+          ${FULL_DAYS.map((d,i) => {
+            const tasks = weekMap[i] || [];
+            const postponed = tasks.some(t => t.postponedTo === i && t.dayIndex !== i);
+            return `<div class="week-day" style="background:${tasks.length?(postponed?'#fff3e0':c.bg):'#fafafa'};color:${tasks.length?(postponed?'#e65100':'#fff'):'#ccc'}">
+              <div class="week-day-name">${DAYS[i]}</div>
+              ${tasks.length ? tasks.map(t=>`<div class="week-day-icon">${TYPE_ICONS[t.type]}</div>`).join("") : '<div class="week-day-icon">–</div>'}
+            </div>`;
+          }).join("")}
+        </div>
+      </div>
+      <div class="bemerkung">
+        <div class="section-label">💬 Bemerkungen</div>
+        <textarea rows="2" style="border:1px solid ${c.border};background:${c.light}" placeholder="Hinweise, Besonderheiten..." onchange="window._updateBemerkung('${name}',this.value)">${field.bemerkung||""}</textarea>
+      </div>
+    </div>`;
+  }
+
+  function renderFutureSignupsCard() {
+    const upcoming = getUpcomingWeeks(4);
+    const taskOptions = [];
+    Object.entries(appData).filter(([k]) => !k.startsWith("_")).forEach(([fieldName, field]) => {
+      field.tasks.forEach(t => {
+        const dayLabel = (t.dayIndex !== null && t.dayIndex !== undefined) ? FULL_DAYS[t.dayIndex] : "Tag offen";
+        taskOptions.push({ value: `${fieldName}::${t.id}`, label: `${fieldName} – ${TYPE_LABELS[t.type]} (${dayLabel})` });
+      });
+    });
+
+    const signups = appData._futureSignups || [];
+    const byWeek = {};
+    signups.forEach(s => {
+      const key = `${s.year}-${s.week}`;
+      if (!byWeek[key]) byWeek[key] = [];
+      byWeek[key].push(s);
+    });
+    const sortedKeys = Object.keys(byWeek).sort((a,b) => {
+      const [ay,aw] = a.split("-").map(Number);
+      const [by,bw] = b.split("-").map(Number);
+      return (ay*100+aw) - (by*100+bw);
+    });
+    const fmt = (d) => d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+
+    return `
+    <div class="signup-card">
+      <div class="signup-header">🗓️ Vormerkung für kommende Wochen</div>
+      <div class="signup-body">
+        <div class="admin-hint" style="margin-bottom:10px;">Schon jetzt für eine der nächsten Wochen eintragen – die Namen werden automatisch übernommen, sobald "Neue Woche starten" auf die jeweilige Woche wechselt. Falls die Aufgabe in dieser Woche an einem anderen Tag stattfinden soll, kann das hier mit angegeben werden.</div>
+        <div class="signup-form">
+          <div class="signup-form-row">
+            <select id="sign-task">
+              ${taskOptions.map(o => `<option value="${o.value}">${o.label}</option>`).join("")}
+            </select>
+          </div>
+          <div class="signup-form-row">
+            <select id="sign-week">
+              ${upcoming.map(w => `<option value="${w.year}-${w.week}">${w.label}</option>`).join("")}
+            </select>
+            <select id="sign-day">
+              <option value="">Standardtag</option>
+              ${FULL_DAYS.map((d,i) => i!==6 ? `<option value="${i}">stattdessen ${d}</option>` : "").join("")}
+            </select>
+          </div>
+          <div class="signup-form-row">
+            <input type="text" id="sign-name" placeholder="Name" />
+          </div>
+          ${(() => {
+            const freq = getFrequentNames();
+            return freq.length ? `<div class="name-chips">${freq.map(n => `<button class="name-chip" onclick="window._fillName('sign-name','${n.replace(/'/g,"\\'")}')">${n}</button>`).join("")}</div>` : "";
+          })()}
+          <button class="btn-confirm" style="background:#6a1b9a" onclick="window._addFutureSignup()">+ Eintragen</button>
+        </div>
+        ${sortedKeys.length === 0
+          ? `<div class="worklog-empty">Noch keine Vormerkungen für kommende Wochen.</div>`
+          : sortedKeys.map(key => {
+            const [year, week] = key.split("-").map(Number);
+            const monday = getDateOfISOWeek(week, year);
+            const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6);
+            return `
+            <div class="signup-week-label">KW ${week} (${fmt(monday)}–${fmt(sunday)})</div>
+            ${byWeek[key].map(s => {
+              const field = appData[s.fieldName];
+              const task = field ? field.tasks.find(t => t.id === s.taskId) : null;
+              const label = task ? `${s.fieldName} – ${TYPE_LABELS[task.type]}` : s.fieldName;
+              const dayNote = (s.day !== undefined && s.day !== null) ? ` → ${FULL_DAYS[s.day]}` : "";
+              return `<div class="signup-entry">
+                <div>${label}: <strong>${s.person}</strong>${dayNote}</div>
+                <button class="game-del" onclick="window._removeFutureSignup('${s.id}')">×</button>
+              </div>`;
+            }).join("")}`;
+          }).join("")
+        }
+      </div>
+    </div>`;
+  }
+
+  function renderNextWeekPreview() {
+    const cur = appData._currentKW || (() => { const n = new Date(); return { week: getISOWeek(n), year: n.getFullYear() }; })();
+    const next = advanceKW(cur);
+    const monday = getDateOfISOWeek(next.week, next.year);
+    const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6);
+    const fmt = (d) => d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+    const newKey = next.year * 100 + next.week;
+    const signups = (appData._futureSignups || []).filter(s => (s.year * 100 + s.week) === newKey);
+    const winter = isWinterMonth(monday);
+
+    const rows = [];
+    Object.entries(appData).filter(([k]) => !k.startsWith("_")).forEach(([fieldName, field]) => {
+      field.tasks.forEach(t => {
+        if (t.dayIndex === null || t.dayIndex === undefined) return; // Tag offen - hier nicht sinnvoll darstellbar
+        const isPauseType = (t.type === "mähen" || t.type === "beides" || t.type === "striegeln");
+        if (winter && isPauseType) return; // Winterpause - keine Vorschau nötig
+        const matching = signups.filter(s => s.fieldName === fieldName && s.taskId === t.id);
+        const persons = matching.map(s => s.person);
+        const override = matching.find(s => s.day !== undefined && s.day !== null);
+        const day = override ? override.day : t.dayIndex;
+        rows.push({ fieldName, type: t.type, day, persons });
+      });
+    });
+    if (rows.length === 0) return "";
+    rows.sort((a,b) => a.day - b.day);
+
+    return `
+    <div class="next-week-card">
+      <div class="next-week-header">🔭 Vorschau: nächste Woche – KW ${next.week} (${fmt(monday)}–${fmt(sunday)})</div>
+      <div class="next-week-body">
+        ${rows.map(r => `
+        <div class="next-week-row ${r.persons.length === 0 ? 'open' : ''}">
+          <span>${FULL_DAYS[r.day]}: ${r.fieldName} – ${TYPE_LABELS[r.type]}</span>
+          <span>${r.persons.length ? r.persons.join(", ") : "noch offen"}</span>
+        </div>`).join("")}
+        <div class="admin-hint" style="margin-top:8px;">Basiert auf den aktuellen Vormerkungen – wer noch fehlt, kann sich oben eintragen.</div>
+      </div>
+    </div>`;
+  }
+
+  function renderTask(fieldName, t, c) {
+    const isPostponed = t.postponedTo !== undefined;
+    const displayDay = isPostponed ? t.postponedTo : t.dayIndex;
+    const dayLabel = t.freeDay
+      ? (t.dayIndex !== null && t.dayIndex !== undefined ? FULL_DAYS[displayDay] : "Tag offen")
+      : (displayDay !== null && displayDay !== undefined ? FULL_DAYS[displayDay] : "–");
+    const dayClass = isPostponed ? "task-day postponed" : (t.freeDay && t.dayIndex === null ? "task-day freeopen" : "task-day");
+    const dayStyle = isPostponed ? "" : `style="background:${c.bg}"`;
+    const inputId = "pi-" + t.id;
+
+    // Heimspiel-Hinweis für freie Striegel-Aufgabe (z.B. Platz 1)
+    let gameHint = "";
+    if (t.freeDay) {
+      const recent = recentHomeGameForField(fieldName);
+      const upcoming = nextHomeGameForField(fieldName);
+      if (recent) {
+        gameHint = `<div class="weather-hint heat" style="margin-top:6px;">⚽ Heimspiel am ${formatDate(recent.date)} gegen ${recent.opponent} – Striegeln empfohlen!</div>`;
+      } else if (upcoming) {
+        gameHint = `<div class="task-note">📅 Nächstes Heimspiel: ${formatDate(upcoming.date)} gegen ${upcoming.opponent}</div>`;
+      }
+    }
+
+    // Winterpause-Hinweis (Mähen/Striegeln/Beides ruhen Nov–Feb)
+    const isPauseType = (t.type === "mähen" || t.type === "beides" || t.type === "striegeln");
+    const winterPause = isPauseType && isWinterMonth();
+    const winterNoteHtml = winterPause
+      ? `<div class="task-winter-note">🌙 Winterpause (Nov–Feb) – diese Aufgabe ruht aktuell.${t.type !== "mähen" ? " Bei Bedarf über „Sonstige Pflege“ als Striegeln eintragen." : ""}</div>`
+      : "";
+
+    return `
+    <div class="task ${t.done?'done':''}${winterPause?' winter-paused':''}${t.swapRequested?' swap-active':''}" style="background:${t.done?'#f9f9f9':c.light};border:1px solid ${isPostponed?'#ff9800':c.border}">
+      <div class="task-top">
+        <div class="task-info">
+          <div class="task-row">
+            <span>${TYPE_ICONS[t.type]}</span>
+            <span class="task-name" style="color:${c.border}">${TYPE_LABELS[t.type]}</span>
+            <span class="${dayClass}" ${dayStyle}>${isPostponed?`↷ ${dayLabel} (verschoben)`:dayLabel}</span>
+          </div>
+          ${t.note ? `<div class="task-note">ℹ️ ${t.note}</div>` : ""}
+          ${isPostponed && t.postponeReason ? `<div class="task-reason">🌧️ Grund: ${t.postponeReason}</div>` : ""}
+          ${gameHint}
+          ${winterNoteHtml}
+          ${t.swapRequested ? `
+          <div class="swap-badge">
+            <span>🔄 Tausch gesucht!${t.swapNote ? ` ${t.swapNote}` : ""}</span>
+            <button class="btn-swap" onclick="window._cancelSwapRequest('${fieldName}','${t.id}')">✓ Übernommen</button>
+          </div>` : ""}
+        </div>
+        <div class="task-actions">
+          <button class="btn-done ${t.done?'active':''}" onclick="window._toggleDone('${fieldName}','${t.id}')" title="${t.done?'Als offen':'Als erledigt'}">✓</button>
+          ${isPostponed
+            ? `<button class="btn-unpostpone" onclick="window._cancelPostpone('${fieldName}','${t.id}')">Zurücksetzen</button>`
+            : `<button class="btn-postpone" onclick="window._togglePostpone('${t.id}')">⏩ Verschieben</button>`
+          }
+          ${!t.swapRequested && (t.persons||[]).length > 0 ? `<button class="btn-swap" onclick="window._toggleSwapMode('${t.id}')">🔄 Tausch suchen</button>` : ""}
+        </div>
+      </div>
+      ${t.done ? `
+      <div class="worklog-section">
+        <span class="worklog-toggle" onclick="window._toggleWorklogForm('${t.id}')">${worklogForms[t.id] ? "Protokoll-Eintrag abbrechen" : "📝 Protokoll-Eintrag hinzufügen"}</span>
+        ${worklogForms[t.id] ? `
+        <div class="worklog-form">
+          <div class="worklog-row">
+            <div><input type="text" id="wl-person-${t.id}" placeholder="Name" /></div>
+            <div><input type="text" id="wl-duration-${t.id}" placeholder="Dauer (z.B. 1:20)" /></div>
+          </div>
+          <textarea id="wl-note-${t.id}" rows="2" placeholder="Bemerkung (z.B. feuchte Stelle am Strafraum)"></textarea>
+          <div class="postpone-btns">
+            <button class="btn-confirm" style="background:${c.border}" onclick="window._saveWorklogEntry('${fieldName}','${t.id}')">Speichern</button>
+            <button class="btn-cancel" onclick="window._toggleWorklogForm('${t.id}')">Abbrechen</button>
+          </div>
+        </div>` : ""}
+      </div>` : ""}
+      ${postponeModes[t.id] ? `
+      <div class="postpone-form">
+        <div class="postpone-title">🌧️ Auf welchen Tag verschieben?</div>
+        <select id="pp-day-${t.id}">
+          <option value="">Tag wählen...</option>
+          ${FULL_DAYS.map((d,i) => i!==6 ? `<option value="${i}">${d}</option>` : "").join("")}
+        </select>
+        <input type="text" id="pp-reason-${t.id}" placeholder="Grund (z.B. Regen, Spieltag...)" />
+        <div class="postpone-btns">
+          <button class="btn-confirm" onclick="window._applyPostpone('${fieldName}','${t.id}')">Verschieben</button>
+          <button class="btn-cancel" onclick="window._togglePostpone('${t.id}')">Abbrechen</button>
+        </div>
+      </div>` : ""}
+      ${swapModes[t.id] ? `
+      <div class="swap-form">
+        <div class="swap-form-title">🔄 Tausch/Vertretung gesucht – optionaler Hinweis:</div>
+        <input type="text" id="swap-note-${t.id}" placeholder="z.B. bin im Urlaub, wer kann übernehmen?" />
+        <div class="postpone-btns">
+          <button class="btn-confirm" style="background:#6a1b9a" onclick="window._applySwapRequest('${fieldName}','${t.id}')">Tausch melden</button>
+          <button class="btn-cancel" onclick="window._toggleSwapMode('${t.id}')">Abbrechen</button>
+        </div>
+      </div>` : ""}
+      ${isAdmin && t.freeDay && !postponeModes[t.id] ? `
+      <div class="freeday-picker">
+        <label>Tag festlegen (Admin):</label>
+        <div class="day-btns">
+          ${DAYS.map((d,i) => i!==6 ? `<button class="btn-day ${t.dayIndex===i?'active':''}" style="${t.dayIndex===i?`background:${c.border};border-color:${c.border}`:''}" onclick="window._setFreeDay('${fieldName}','${t.id}',${i})">${d}</button>` : "").join("")}
+          <button class="btn-day ${t.dayIndex===null?'active':''}" style="${t.dayIndex===null?'background:#9e9e9e;border-color:#9e9e9e;color:#fff':''}" onclick="window._setFreeDay('${fieldName}','${t.id}',null)">Offen</button>
+        </div>
+      </div>` : ""}
+      <div class="persons">
+        <div class="person-tags">
+          ${(t.persons||[]).length===0
+            ? `<span class="person-empty">Kein Name eingetragen</span>`
+            : (t.persons||[]).map((p,i) => `<span class="person-tag" style="border-color:${c.border};color:${c.border}">${p}<button class="person-remove" style="color:${c.border}" onclick="window._removePerson('${fieldName}','${t.id}',${i})">×</button></span>`).join("")
+          }
+        </div>
+        ${(() => {
+          const freq = getFrequentNames();
+          return freq.length ? `<div class="name-chips">${freq.map(n => `<button class="name-chip" onclick="window._fillName('${inputId}','${n.replace(/'/g,"\\'")}')">${n}</button>`).join("")}</div>` : "";
+        })()}
+        <div class="person-input-row">
+          <input id="${inputId}" type="text" class="person-input" style="border-color:${c.border}" placeholder="Name eintragen..." onkeydown="if(event.key==='Enter') window._addPerson('${fieldName}','${t.id}','${inputId}')" />
+          <button class="btn-add" style="background:${c.border}" onclick="window._addPerson('${fieldName}','${t.id}','${inputId}')">+</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function renderWeatherCard() {
+    const hints = [];
+    let forecastStrip = "";
+    let sourceNote = "";
+    let fallbackNote = "";
+    let manualInputs = "";
+
+    if (weatherForecast && weatherForecast.daily) {
+      const d = weatherForecast.daily;
+      const rainChance = d.precipitation_probability_max ? d.precipitation_probability_max[0] : 0;
+      const tMax = d.temperature_2m_max ? d.temperature_2m_max[0] : null;
+      const tMin = d.temperature_2m_min ? d.temperature_2m_min[0] : null;
+      const frost = tMin !== null && tMin <= 0;
+      const heat = tMax !== null && tMax >= 28;
+
+      if (rainChance >= 50) hints.push({ cls: "rain", text: `🌧 Regen erwartet (${rainChance}%) – Mähen / Striegeln ggf. verschieben.` });
+      if (frost) hints.push({ cls: "frost", text: `❄ Frostgefahr (min. ${Math.round(tMin)}°C) – Pflegearbeiten vermeiden.` });
+      if (heat) hints.push({ cls: "heat", text: `☀ Hohe Temperaturen (max. ${Math.round(tMax)}°C) – frühen Morgen oder Abend bevorzugen.` });
+
+      // 5-Tage-Vorschau
+      const dayLabels = ["Heute","Morgen"];
+      forecastStrip = `<div class="weather-forecast-row">`
+        + d.time.slice(0,5).map((dateStr, i) => {
+          const dd = new Date(dateStr + "T00:00:00");
+          const label = i < dayLabels.length ? dayLabels[i] : ["So","Mo","Di","Mi","Do","Fr","Sa"][dd.getDay()];
+          const rp = d.precipitation_probability_max ? d.precipitation_probability_max[i] : 0;
+          const tx = d.temperature_2m_max ? Math.round(d.temperature_2m_max[i]) : "–";
+          const tn = d.temperature_2m_min ? Math.round(d.temperature_2m_min[i]) : "–";
+          return `<div class="weather-forecast-day">
+            <div class="wf-date">${label}</div>
+            <div class="wf-rain">🌧 ${rp}%</div>
+            <div class="wf-temp">${tn}° / ${tx}°</div>
+          </div>`;
+        }).join("")
+        + `</div>`;
+      sourceNote = `<div class="weather-source">Automatische Vorhersage · Open-Meteo · Dörfleins</div>`;
+    } else if (weatherForecastError) {
+      // Fallback: manuelle Eingabe, falls automatischer Abruf fehlschlägt
+      const w = appData._weather || { rainChance: 0, frost: false, heat: false };
+      fallbackNote = `<div class="weather-fallback-note">⚠️ Automatische Vorhersage aktuell nicht verfügbar – bitte manuell eintragen.</div>`;
+      manualInputs = `
+      <div class="weather-row">
+        <div class="weather-input-group">
+          <label>Regenwahrsch.</label>
+          <input type="number" min="0" max="100" class="weather-num" value="${w.rainChance||0}" onchange="window._updateWeather('rainChance', this.value)" /> %
+        </div>
+        <div class="weather-input-group">
+          <label>❄ Frost</label>
+          <select class="weather-select" onchange="window._updateWeather('frost', this.value==='1')">
+            <option value="0" ${!w.frost?"selected":""}>Nein</option>
+            <option value="1" ${w.frost?"selected":""}>Ja</option>
+          </select>
+        </div>
+        <div class="weather-input-group">
+          <label>☀ Hitze</label>
+          <select class="weather-select" onchange="window._updateWeather('heat', this.value==='1')">
+            <option value="0" ${!w.heat?"selected":""}>Nein</option>
+            <option value="1" ${w.heat?"selected":""}>Ja</option>
+          </select>
+        </div>
+      </div>`;
+      if (w.rainChance >= 50) hints.push({ cls: "rain", text: "🌧 Regen erwartet – Mähen / Striegeln ggf. verschieben." });
+      if (w.frost) hints.push({ cls: "frost", text: "❄ Frostwarnung aktiv – Pflegearbeiten vermeiden." });
+      if (w.heat) hints.push({ cls: "heat", text: "☀ Hohe Temperaturen – frühen Morgen oder Abend bevorzugen." });
+    } else {
+      forecastStrip = `<div class="weather-loading">🌤️ Lade Wettervorhersage...</div>`;
+    }
+
+    if (isWinterMonth()) hints.push({ cls: "frost", text: "🌙 Winterpause (Nov–Feb) – Mähen & Striegeln pausieren normalerweise." });
+    if (hints.length === 0 && (weatherForecast || weatherForecastError)) {
+      hints.push({ cls: "ok", text: "✅ Keine besonderen Wetter-Hinweise." });
+    }
+
+    return `
+    <div class="weather-card">
+      <div class="weather-title">🌤️ Wetter & Hinweise</div>
+      ${fallbackNote}
+      ${manualInputs}
+      ${hints.map(h => `<div class="weather-hint ${h.cls}">${h.text}</div>`).join("")}
+      ${forecastStrip}
+      ${sourceNote}
+    </div>`;
+  }
+
+  function renderHomeGamesCard() {
+    const games = appData._homeGames || [];
+    const today = new Date(); today.setHours(0,0,0,0);
+    const upcoming = games
+      .map(g => ({ ...g, d: new Date(g.date + "T00:00:00") }))
+      .filter(g => g.d >= today)
+      .sort((a,b) => a.d - b.d || (a.time||"").localeCompare(b.time||""));
+
+    return `
+    <div class="games-card">
+      <div class="games-header">⚽ Heimspiele</div>
+      <div class="games-body">
+        ${upcoming.length === 0
+          ? `<div class="game-empty">Keine kommenden Heimspiele eingetragen.</div>`
+          : upcoming.map(g => {
+            const noAbstreuen = ["U7","U9","U11","U13","U13 w"].includes(g.team);
+            const isKompakt   = ["U13","U13 w"].includes(g.team);
+            const reminder = (!noAbstreuen && g.time) ? subtractHours(g.time, 3) : null;
+            return `
+            <div class="game-item">
+              <div class="game-info">
+                <span class="game-date">${formatDate(g.date)}${g.time ? " · Anstoß " + g.time + " Uhr" : ""}</span>
+                <span class="game-opponent">${g.team ? g.team + " · " : ""}vs. ${g.opponent} · ${g.field}${isKompakt ? " (Kompaktfeld)" : ""}</span>
+                ${reminder ? `<span class="game-suggest" style="margin-top:4px;background:#ede7f6;color:#6a1b9a;">🧹 Abstreuen bis ${reminder.time} Uhr${reminder.prevDay ? " (Vortag)" : ""}</span>` : ""}
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                ${(!noAbstreuen && g.field === "Platz 1") ? `<span class="game-suggest">🪮 Striegeln danach prüfen</span>` : ""}
+                ${isAdmin ? `<button class="game-del" onclick="window._removeHomeGame('${g.id}')">×</button>` : ""}
+              </div>
+            </div>`;
+          }).join("")
+        }
+        ${isAdmin ? `
+        <div class="game-add-row">
+          <input type="date" id="game-date" />
+          <input type="time" id="game-time" title="Anstoßzeit (optional)" />
+          <select id="game-team" style="flex:1;min-width:110px;">
+            <option value="">Mannschaft...</option>
+            <option>1. Mannschaft</option>
+            <option>2. Mannschaft</option>
+            <option>3. Mannschaft</option>
+            <option>A-Jugend</option>
+            <option>B-Jugend</option>
+            <option>C-Jugend</option>
+            <option>D-Jugend</option>
+            <option>E-Jugend</option>
+            <option>F-Jugend</option>
+            <option>U13 w</option>
+            <option>AH</option>
+          </select>
+          <input type="text" id="game-opponent" placeholder="Gegner" style="flex:1;min-width:100px;" />
+          <select id="game-field">
+            <option>Platz 1</option>
+            <option>Platz 2</option>
+            <option>Platz 3</option>
+          </select>
+          <button class="btn-login" onclick="window._addHomeGame()" style="background:#fb8c00;">+ Hinzufügen</button>
+        </div>
+        <div class="admin-hint" style="margin-top:6px;">Mit Anstoßzeit erscheint automatisch ein Abstreu-Hinweis (3 Std. vorher) im Monatskalender.</div>` : ""}
+      </div>
+    </div>`;
+  }
+
+  function formatDate(iso) {
+    const d = new Date(iso + "T00:00:00");
+    const days = ["So","Mo","Di","Mi","Do","Fr","Sa"];
+    return `${days[d.getDay()]} ${d.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"})}`;
+  }
+
+  // ISO 8601 Kalenderwoche
+  function getISOWeek(date) {
+    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    const dayNum = d.getUTCDay() || 7; // Mo=1..So=7
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  }
+
+  // Aktuelle Kalenderwoche (KW) + Datumsbereich Mo–So (echtes Heute-Datum, für Erst-Initialisierung)
+  function getCurrentWeekInfo() {
+    const now = new Date();
+    const dayIdx = (now.getDay() + 6) % 7; // 0=Mo..6=So
+    const monday = new Date(now);
+    monday.setDate(now.getDate() - dayIdx);
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+    const fmt = (d) => d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+    return { kw: getISOWeek(now), label: `${fmt(monday)}–${fmt(sunday)}` };
+  }
+
+  // Montag-Datum einer gegebenen ISO-Kalenderwoche
+  function getDateOfISOWeek(week, year) {
+    const simple = new Date(year, 0, 1 + (week - 1) * 7);
+    const dow = simple.getDay(); // 0=So..6=Sa
+    const result = new Date(simple);
+    if (dow <= 4) result.setDate(simple.getDate() - dow + 1);
+    else result.setDate(simple.getDate() + 8 - dow);
+    return result;
+  }
+
+  // Anzahl ISO-Kalenderwochen in einem Jahr (52 oder 53) – 28. Dez liegt immer in der letzten KW
+  function getISOWeeksInYear(year) {
+    return getISOWeek(new Date(year, 11, 28));
+  }
+
+  // Nächste Kalenderwoche (mit Jahreswechsel)
+  function advanceKW(kw) {
+    const total = getISOWeeksInYear(kw.year);
+    let week = kw.week + 1, year = kw.year;
+    if (week > total) { week = 1; year += 1; }
+    return { week, year };
+  }
+
+  // Info zur aktuell aktiven Plan-Woche (appData._currentKW) inkl. Datumsbereich Mo–So
+  function getActiveWeekInfo() {
+    const kw = appData._currentKW || (() => { const n = new Date(); return { week: getISOWeek(n), year: n.getFullYear() }; })();
+    const monday = getDateOfISOWeek(kw.week, kw.year);
+    const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6);
+    const fmt = (d) => d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+    return { kw: kw.week, year: kw.year, label: `${fmt(monday)}–${fmt(sunday)}` };
+  }
+
+  // Liefert die nächsten n Kalenderwochen NACH der aktiven Plan-Woche, mit Datumsbereich
+  function getUpcomingWeeks(n) {
+    const fmt = (d) => d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+    let cur = appData._currentKW || (() => { const now = new Date(); return { week: getISOWeek(now), year: now.getFullYear() }; })();
+    const result = [];
+    for (let i = 0; i < n; i++) {
+      cur = advanceKW(cur);
+      const monday = getDateOfISOWeek(cur.week, cur.year);
+      const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6);
+      result.push({ week: cur.week, year: cur.year, label: `KW ${cur.week} (${fmt(monday)}–${fmt(sunday)})` });
+    }
+    return result;
+  }
+
+  function renderWorklogHistory() {
+    const log = appData._worklog || [];
+    return `
+    <div class="legend">
+      <div class="legend-title" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;" onclick="window._toggleWorklogHistory()">
+        <span>📝 Arbeitsprotokoll (${log.length})</span>
+        <span style="font-size:11px;color:#aaa;">${showWorklogHistory ? "▲ einklappen" : "▼ anzeigen"}</span>
+      </div>
+      ${showWorklogHistory ? (
+        log.length === 0
+          ? `<div class="worklog-empty">Noch keine Einträge.</div>`
+          : log.map(w => `
+            <div class="worklog-entry">
+              <div class="worklog-entry-head">
+                <span>${TYPE_ICONS[w.type]||""} ${w.field} – ${TYPE_LABELS[w.type]||w.type}</span>
+                ${isAdmin ? `<button class="game-del" onclick="window._deleteWorklogEntry('${w.id}')">×</button>` : ""}
+              </div>
+              <div class="worklog-entry-meta">${formatDate(w.date)} · ${w.person}${w.duration ? " · " + w.duration + " h" : ""}</div>
+              ${w.note ? `<div class="worklog-entry-note">${w.note}</div>` : ""}
+            </div>`).join("")
+      ) : ""}
+    </div>`;
+  }
+
+
+  function renderMonthCalendar() {
+    const year = calendarDate.getFullYear();
+    const month = calendarDate.getMonth(); // 0-11
+    const monthNames = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
+    const today = new Date(); today.setHours(0,0,0,0);
+
+    const firstOfMonth = new Date(year, month, 1);
+    // JS: getDay() 0=So..6=Sa -> wir wollen Mo=0..So=6
+    let startOffset = firstOfMonth.getDay() - 1;
+    if (startOffset < 0) startOffset = 6;
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    // Heimspiele im Monat vorbereiten
+    const gamesByDate = {};
+    (appData._homeGames || []).forEach(g => {
+      const gd = new Date(g.date + "T00:00:00");
+      if (gd.getFullYear() === year && gd.getMonth() === month) {
+        if (!gamesByDate[gd.getDate()]) gamesByDate[gd.getDate()] = [];
+        gamesByDate[gd.getDate()].push(g);
+      }
+    });
+
+    // Sonstige Pflegemaßnahmen im Monat vorbereiten
+    const maintByDate = {};
+    (appData._maintenanceLog || []).forEach(m => {
+      const md = new Date(m.date + "T00:00:00");
+      if (md.getFullYear() === year && md.getMonth() === month) {
+        if (!maintByDate[md.getDate()]) maintByDate[md.getDate()] = [];
+        maintByDate[md.getDate()].push(m);
+      }
+    });
+
+    // Zellen aufbauen
+    let cells = "";
+    for (let i = 0; i < startOffset; i++) cells += `<div class="cal-day empty"></div>`;
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const cellDate = new Date(year, month, day);
+      const weekday0Mon = (cellDate.getDay() + 6) % 7; // 0=Mo..6=So
+      const isToday = cellDate.getTime() === today.getTime();
+      const isSunday = weekday0Mon === 6;
+      const inWinter = MONTHS_NO_MOW.includes(month + 1);
+
+      let pills = "";
+
+      // Aufgaben aus allen Plätzen
+      Object.entries(appData).filter(([k]) => !k.startsWith("_")).forEach(([fieldName, field]) => {
+        field.tasks.forEach(t => {
+          const effectiveDay = t.postponedTo !== undefined ? t.postponedTo : t.dayIndex;
+          if (effectiveDay === null || effectiveDay === undefined) return;
+          if (effectiveDay !== weekday0Mon) return;
+          const isPostponed = t.postponedTo !== undefined && t.postponedTo !== t.dayIndex;
+          const isPauseType = (t.type === "mähen" || t.type === "beides" || t.type === "striegeln");
+          const winterNote = inWinter && isPauseType ? " (Winterpause)" : "";
+          const bg = isPostponed ? "" : field.colorBg;
+          const cls = isPostponed ? "cal-task-pill postponed" : "cal-task-pill";
+          const style = isPostponed ? "" : `style="background:${bg}"`;
+          pills += `<div class="${cls}" ${style} title="${fieldName} – ${TYPE_LABELS[t.type]}${winterNote}">${TYPE_ICONS[t.type]} ${fieldName.replace('Platz ','P')}${winterNote}</div>`;
+        });
+      });
+
+      // Heimspiele + Abstreu-Erinnerung (mind. 3h vor Anstoß)
+      (gamesByDate[day] || []).forEach(g => {
+        const isKompakt = ["U13","U13 w"].includes(g.team);
+        pills += `<div class="cal-game-pill" title="Heimspiel ${g.team ? g.team + ' ' : ''}vs ${g.opponent} (${g.field}${isKompakt ? ', Kompaktfeld' : ''})">⚽ ${g.field.replace('Platz ','P')} vs ${g.opponent}${g.time ? " " + g.time : ""}</div>`;
+        const noAbstreuen = ["U7","U9","U11","U13","U13 w"].includes(g.team);
+        if (!noAbstreuen && g.time) {
+          const reminder = subtractHours(g.time, 3);
+          if (reminder) {
+            pills += `<div class="cal-reminder-pill" title="Abstreuen ${g.field} – mind. 3 Std. vor Anstoß (${g.time} Uhr)">🧹 Abstreuen bis ${reminder.time}${reminder.prevDay ? " (Vortag)" : ""}</div>`;
+          }
+        }
+      });
+
+      // Sonstige Pflegemaßnahmen (Nachsäen, Besanden, Aerifizieren, Vertikutieren, Striegeln-Winter)
+      (maintByDate[day] || []).forEach(m => {
+        const mt = MAINTENANCE_TYPES[m.type] || { icon: "🔧", label: m.type };
+        pills += `<div class="cal-maint-pill" title="${m.field} – ${mt.label}${m.note ? ': ' + m.note : ''}">${mt.icon} ${m.field.replace('Platz ','P')} ${mt.label}</div>`;
+      });
+
+      cells += `
+        <div class="cal-day ${isToday?'today':''} ${isSunday?'sunday':''}">
+          <div class="cal-day-num">${day}</div>
+          ${pills}
+        </div>`;
+    }
+
+    // Auffüllen bis volle Wochen
+    const totalCells = startOffset + daysInMonth;
+    const remainder = totalCells % 7;
+    if (remainder !== 0) {
+      for (let i = 0; i < 7 - remainder; i++) cells += `<div class="cal-day empty"></div>`;
+    }
+
+    const weekdayLabels = ["Mo","Di","Mi","Do","Fr","Sa","So"];
+
+    return `
+    <div class="cal-card">
+      <div class="cal-header">
+        <button class="cal-nav-btn" onclick="window._calNav(-1)">‹</button>
+        <div class="cal-title">${monthNames[month]} ${year}</div>
+        <button class="cal-nav-btn" onclick="window._calNav(1)">›</button>
+      </div>
+      <div class="cal-body">
+        <div class="cal-weekdays">
+          ${weekdayLabels.map(d => `<div class="cal-weekday">${d}</div>`).join("")}
+        </div>
+        <div class="cal-grid">${cells}</div>
+      </div>
+      <div class="cal-legend">
+        ${Object.entries(appData).filter(([k]) => !k.startsWith("_")).map(([name, field]) =>
+          `<div class="cal-legend-item"><span class="cal-legend-dot" style="background:${field.colorBg}"></span>${name}</div>`
+        ).join("")}
+        <div class="cal-legend-item"><span class="cal-legend-dot" style="background:#fb8c00"></span>Heimspiel</div>
+        <div class="cal-legend-item"><span class="cal-legend-dot" style="background:#6a1b9a"></span>Abstreuen</div>
+        <div class="cal-legend-item"><span class="cal-legend-dot" style="background:#6d4c41"></span>Sonstige Pflege</div>
+        <div class="cal-legend-item"><span class="cal-legend-dot" style="background:#ff9800"></span>Verschoben</div>
+      </div>
+    </div>`;
+  }
+
+  function renderMaintenanceTab() {
+    const log = appData._maintenanceLog || [];
+    const open = log.filter(m => m.done === false);
+    const done = log.filter(m => m.done !== false);
+    const sorted = [...open.sort((a,b) => a.date.localeCompare(b.date)), ...done.sort((a,b) => b.date.localeCompare(a.date))];
+
+    return `
+    <div class="maint-card">
+      <div class="maint-header">🌱 Sonstige Pflegemaßnahmen</div>
+      <div class="maint-body">
+        <div class="maint-types-info">
+          Plane und dokumentiere Pflegemaßnahmen: Nachsäen, Besanden, Aerifizieren, Vertikutieren, Striegeln, Düngen.<br>
+          <strong>Offen</strong> = noch zu erledigen (wird bei "Neue Woche starten" automatisch übertragen). <strong>Erledigt</strong> = abgehakt.
+        </div>
+        ${isAdmin ? `
+        <div class="maint-form">
+          <div class="maint-form-row">
+            <select id="maint-field">
+              <option>Platz 1</option>
+              <option>Platz 2</option>
+              <option>Platz 3</option>
+            </select>
+            <select id="maint-type">
+              ${Object.entries(MAINTENANCE_TYPES).map(([key,v]) => `<option value="${key}">${v.icon} ${v.label}</option>`).join("")}
+            </select>
+          </div>
+          <div class="maint-form-row">
+            <input type="date" id="maint-date" />
+            <input type="text" id="maint-person" placeholder="Durchgeführt von (optional)" />
+          </div>
+          <textarea id="maint-note" rows="2" placeholder="Bemerkung (optional)"></textarea>
+          <button class="btn-confirm" style="background:#2e7d32" onclick="window._addMaintenance()">+ Eintrag hinzufügen</button>
+        </div>` : `
+        <div class="admin-hint" style="margin-bottom:10px;">Einträge werden vom Vorstand (Admin) gepflegt.</div>`}
+        <div class="maint-list">
+          ${sorted.length === 0
+            ? `<div class="worklog-empty">Noch keine Einträge.</div>`
+            : sorted.map(m => {
+              const mt = MAINTENANCE_TYPES[m.type] || { icon: "🔧", label: m.type };
+              const isDone = m.done !== false;
+              const carried = m.carriedOver ? ` <span style="font-size:10px;color:#fb8c00;">↷ übertragen</span>` : "";
+              return `
+              <div class="worklog-entry ${isDone ? 'maint-done-entry' : 'maint-pending'}">
+                <div class="worklog-entry-head">
+                  <span>${mt.icon} ${m.field} – ${mt.label}
+                    <span class="maint-status-badge ${isDone ? 'maint-status-done' : 'maint-status-open'}">${isDone ? "✓ erledigt" : "offen"}</span>${!isDone ? carried : ""}
+                  </span>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <button class="btn-maint-done" onclick="window._toggleMaintenanceDone('${m.id}')">${isDone ? "↩ Wieder öffnen" : "✓ Erledigt"}</button>
+                    ${isAdmin ? `<button class="game-del" onclick="window._deleteMaintenance('${m.id}')">×</button>` : ""}
+                  </div>
+                </div>
+                <div class="worklog-entry-meta">${formatDate(m.date)}${m.person ? " · " + m.person : ""}</div>
+                ${m.note ? `<div class="worklog-entry-note">${m.note}</div>` : ""}
+              </div>`;
+            }).join("")
+          }
+        </div>
+      </div>
+    </div>`;
+  }
+
+  // QR-Code zur aktuellen App-URL, zum Ausdrucken/Aufhängen
+  function renderShareCard() {
+    let url = "";
+    try { url = window.location.href; } catch (e) {}
+    if (!url) return "";
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(url)}`;
+    return `
+    <div class="eval-card" style="margin-top:16px;">
+      <div class="eval-header">📱 App teilen</div>
+      <div class="eval-body" style="text-align:center;">
+        <img src="${qrUrl}" alt="QR-Code zur App" width="180" height="180" style="border-radius:8px;border:1px solid #ddd;" />
+        <div class="share-url">${url}</div>
+        <div class="admin-hint" style="margin-top:6px;">Zum Ausdrucken und Aufhängen (z.B. Schwarzes Brett) – Mitglieder können den Plan dann direkt mit dem Handy öffnen.</div>
+      </div>
+    </div>`;
+  }
+
+  function renderSeasonArchive() {
+    const archive = appData._seasonArchive || [];
+    return `
+    <div class="eval-card" style="margin-top:16px;">
+      <div class="eval-header">📦 Saison-Archiv</div>
+      <div class="eval-body">
+        <div class="admin-hint" style="margin-bottom:10px;">Archiviert das bisherige Arbeitsprotokoll & die Pflegemaßnahmen unter einem Saison-Namen und setzt beides für den Neustart zurück.</div>
+        <button class="eval-export-btn" style="background:#6a1b9a;margin-bottom:12px;" onclick="window._archiveSeason()">📦 Aktuelle Saison archivieren</button>
+        ${archive.length === 0
+          ? `<div class="worklog-empty">Noch keine archivierten Saisons.</div>`
+          : archive.map(s => `
+            <div class="archive-entry">
+              <div class="archive-entry-head">
+                <span>${s.label}</span>
+                <span>${s.totalEntries}× · ${formatHours(s.totalHours)}</span>
+              </div>
+              <div class="archive-entry-meta">Archiviert: ${formatDate(s.archivedAt)} · ${s.maintenanceCount} Pflegemaßnahmen</div>
+              <button class="eval-export-btn" style="background:#2e7d32;padding:4px 10px;font-size:11px;" onclick="window._exportArchivedCSV('${s.id}')">📥 CSV</button>
+            </div>`).join("")
+        }
+      </div>
+    </div>`;
+  }
+
+  function renderEvaluationCard() {
+    if (!isAdmin) return "";
+    const ev = computeEvaluation();
+    const personRows = Object.entries(ev.byPerson).sort((a,b) => b[1].hours - a[1].hours || b[1].entries - a[1].entries);
+    const fieldRows = Object.entries(ev.byField);
+    const maintRows = Object.entries(ev.maintByType);
+    const periodLabel = evalPeriod === "all" ? "Gesamte Saison" : "Aktueller Monat";
+
+    return `
+    <div class="eval-card">
+      <div class="eval-header">📊 Auswertung – Geleistete Arbeiten</div>
+      <div class="eval-body">
+        <div class="eval-period-toggle">
+          <button class="tab-btn ${evalPeriod==='all'?'active':''}" onclick="window._setEvalPeriod('all')">Gesamte Saison</button>
+          <button class="tab-btn ${evalPeriod==='month'?'active':''}" onclick="window._setEvalPeriod('month')">Aktueller Monat</button>
+        </div>
+
+        <div class="hero-stats" style="margin:16px 0; justify-content:space-around;">
+          <div><div class="stat-val" style="color:#2e7d32;">${ev.log.length}</div><div class="stat-label" style="color:#999;">Einsätze</div></div>
+          <div><div class="stat-val" style="color:#2e7d32;">${formatHours(ev.totalHours)}</div><div class="stat-label" style="color:#999;">Arbeitsstunden</div></div>
+          <div><div class="stat-val" style="color:#2e7d32;">${ev.games.length}</div><div class="stat-label" style="color:#999;">Heimspiele</div></div>
+        </div>
+        <div class="admin-hint" style="margin-bottom:12px;">Zeitraum: ${periodLabel} · Basis: Arbeitsprotokoll-Einträge (erledigte Aufgaben)</div>
+
+        <div class="section-label">👤 Nach Person</div>
+        ${personRows.length === 0
+          ? `<div class="worklog-empty">Noch keine Protokoll-Einträge im Zeitraum.</div>`
+          : personRows.map(([name, s]) => `
+            <div class="eval-row">
+              <div class="eval-row-name">${name}</div>
+              <div class="eval-row-stats">${s.entries}× · ${formatHours(s.hours)}</div>
+            </div>`).join("")
+        }
+
+        <div class="section-label" style="margin-top:14px;">⚽ Nach Platz</div>
+        ${fieldRows.length === 0
+          ? `<div class="worklog-empty">Noch keine Protokoll-Einträge im Zeitraum.</div>`
+          : fieldRows.map(([name, s]) => `
+            <div class="eval-row">
+              <div class="eval-row-name">${name}</div>
+              <div class="eval-row-stats">🌿${s["mähen"]||0} · 🪮${s["striegeln"]||0} · 🌿🪮${s["beides"]||0} · ${formatHours(s.hours)}</div>
+            </div>`).join("")
+        }
+
+        <div class="section-label" style="margin-top:14px;">🌱 Sonstige Pflegemaßnahmen</div>
+        ${maintRows.length === 0
+          ? `<div class="worklog-empty">Keine Einträge im Zeitraum.</div>`
+          : maintRows.map(([type, count]) => {
+            const mt = MAINTENANCE_TYPES[type] || { icon: "🔧", label: type };
+            return `<div class="eval-row"><div class="eval-row-name">${mt.icon} ${mt.label}</div><div class="eval-row-stats">${count}×</div></div>`;
+          }).join("")
+        }
+
+        <div class="eval-export-row">
+          <button class="eval-export-btn" style="background:#2e7d32" onclick="window._exportWorklogCSV()">📥 Arbeitsprotokoll (CSV)</button>
+          <button class="eval-export-btn" style="background:#6d4c41" onclick="window._exportMaintenanceCSV()">📥 Pflegemaßnahmen (CSV)</button>
+        </div>
+        <div class="admin-hint" style="margin-top:8px;">CSV-Dateien lassen sich direkt in Excel öffnen (für Vorstandssitzung / Saisonbericht).</div>
+      </div>
+    </div>`;
+  }
+
+  function renderTopHelpersCard() {
+    const log = appData._worklog || [];
+    if (log.length === 0) return "";
+    const byPerson = {};
+    log.forEach(w => {
+      const p = w.person || "Unbekannt";
+      if (!byPerson[p]) byPerson[p] = { entries: 0, hours: 0 };
+      byPerson[p].entries++; byPerson[p].hours += parseDuration(w.duration);
+    });
+    const top = Object.entries(byPerson).sort((a,b) => b[1].hours - a[1].hours || b[1].entries - a[1].entries).slice(0,3);
+    if (top.length === 0) return "";
+    const medals = ["🥇","🥈","🥉"];
+    return `
+    <div class="legend">
+      <div class="legend-title">🏆 Fleißige Helfer (Saison)</div>
+      <div class="legend-items">
+        ${top.map(([name,s],i) => `<div>${medals[i]} <strong>${name}</strong> – ${s.entries}× · ${formatHours(s.hours)}</div>`).join("")}
+      </div>
+    </div>`;
+  }
+
+  function renderLegend() {
+    return `
+    <div class="legend">
+      <div class="legend-title">📋 Hinweise</div>
+      <div class="legend-items">
+        <div>🌿 <strong>Mähen Platz 1:</strong> Dienstag & Freitag</div>
+        <div>🪮 <strong>Striegeln Platz 1:</strong> Nur nach Heimspielen – Tag frei wählbar</div>
+        <div>🌿 <strong>Mähen Platz 2:</strong> Montag & Donnerstag</div>
+        <div>🪮 <strong>Striegeln Platz 2:</strong> Montag (zusammen mit Mähen möglich)</div>
+        <div>🌿🪮 <strong>Platz 3:</strong> Mähen & Striegeln immer gemeinsam – Mittwoch, max. 1×/Woche, kein Sonntag</div>
+        <div>⏩ <strong>Verschieben:</strong> Bei Regen oder Spieltagen – jeder kann verschieben</div>
+        <div>✓ <strong>Erledigt:</strong> Nach dem Mähen/Striegeln als erledigt markieren</div>
+        <div>📝 <strong>Protokoll:</strong> Nach "Erledigt" optional Name, Dauer & Bemerkung eintragen</div>
+        <div>⚽ <strong>Heimspiele:</strong> Admin trägt Termine ein – Striegel-Hinweis erscheint automatisch</div>
+        <div>🌤️ <strong>Wetter:</strong> Regen/Frost/Hitze melden für automatische Hinweise · Nov–Feb Winterpause</div>
+        <div>📅 <strong>Kalender:</strong> Zeigt alle Aufgaben, Heimspiele & Pflegemaßnahmen im Monatsüberblick</div>
+        <div>🧹 <strong>Abstreuen:</strong> Bei Heimspiel mit Anstoßzeit erscheint automatisch "Abstreuen bis ..." (3 Std. vorher)</div>
+        <div>🌱 <strong>Sonstige Pflege:</strong> Nachsäen, Besanden, Aerifizieren, Vertikutieren – Reiter oben, vom Admin gepflegt</div>
+        <div>🌙 <strong>Winterpause:</strong> Mähen & Striegeln pausieren Nov–Feb; Striegeln bei Bedarf trotzdem über "Sonstige Pflege" möglich</div>
+        <div>📊 <strong>Auswertung (Admin):</strong> Stunden & Einsätze nach Person/Platz, inkl. CSV-Export für Excel</div>
+        <div>⚠️ <strong>Besetzungs-Warnung (Admin):</strong> Zeigt anstehende Aufgaben ohne eingetragene Person und offene Tauschgesuche</div>
+        <div>🗓️ <strong>KW & Vormerkung:</strong> "Neue Woche starten" schaltet die angezeigte KW eine Woche weiter; in "Vormerkung für kommende Wochen" können Namen schon vorab für die nächsten 4 Wochen eingetragen werden und werden automatisch übernommen</div>
+        <div>🔄 <strong>Tausch suchen:</strong> Wer eingetragen ist, kann eine Aufgabe als "Tausch gesucht" markieren – sichtbar für alle, bis jemand übernimmt</div>
+        <div>🖨️ <strong>Drucken:</strong> "Wochenplan drucken" zeigt eine druckfreundliche Übersicht der aktuellen Woche (z.B. fürs Schwarze Brett)</div>
+        <div>🔔 <strong>Erinnerung:</strong> Name eintragen & Benachrichtigungen aktivieren – beim Öffnen der App kommt ein Hinweis, falls heute eine eigene Aufgabe anliegt (nur auf diesem Gerät, ohne Internet-Push)</div>
+        <div>🏆 <strong>Fleißige Helfer:</strong> Kleine Saison-Bestenliste basierend auf den Protokoll-Einträgen</div>
+        <div>📦 <strong>Saison-Archiv (Admin):</strong> Sichert Arbeitsprotokoll & Pflegemaßnahmen am Saisonende und setzt sie für den Neustart zurück</div>
+        <div>💾 <strong>Backup (Admin):</strong> Lädt den komplette Datenstand als JSON-Datei herunter</div>
+        <div>🔭 <strong>Wochenvorschau:</strong> Zeigt für die kommende Woche, was schon über "Vormerkung" eingetragen ist und was noch fehlt</div>
+        <div>👥 <strong>Namens-Chips:</strong> Häufige Helfer aus dem Protokoll erscheinen als Tipp-Vorschläge über dem Namensfeld</div>
+        <div>📊 <strong>Deine Einsätze:</strong> Mit eingetragenem "Mein Name" wird die persönliche Saison-Bilanz unter der Werkzeugleiste angezeigt</div>
+        <div>📱 <strong>App teilen (Admin, Tab Auswertung):</strong> QR-Code zur aktuellen App-Adresse, zum Aufhängen ans Schwarze Brett</div>
+      </div>
+    </div>`;
+  }
+
+  function bindEvents() {}
+
+  // Global event handlers
+  window._togglePostpone = (id) => { togglePostponeMode(id); };
+  window._applyPostpone = (f, id) => applyPostpone(f, id);
+  window._cancelPostpone = (f, id) => cancelPostpone(f, id);
+  window._toggleDone = (f, id) => toggleDone(f, id);
+  window._addPerson = (f, id, inp) => addPerson(f, id, inp);
+  window._removePerson = (f, id, idx) => removePerson(f, id, idx);
+  window._setFreeDay = (f, id, day) => setFreeDay(f, id, day);
+  window._updateBemerkung = (f, val) => updateBemerkung(f, val);
+  window._updateNotes = (f, val) => updateNotes(f, val);
+  window._resetWeek = () => resetWeek();
+  window._adminLogin = () => handleAdminLogin();
+  window._adminLogout = () => { isAdmin = false; render(); };
+  window._addHomeGame = () => addHomeGame();
+  window._removeHomeGame = (id) => removeHomeGame(id);
+  window._updateWeather = (field, val) => updateWeather(field, val);
+  window._toggleWorklogForm = (id) => toggleWorklogForm(id);
+  window._saveWorklogEntry = (f, id) => saveWorklogEntry(f, id);
+  window._deleteWorklogEntry = (id) => deleteWorklogEntry(id);
+  window._toggleWorklogHistory = () => { showWorklogHistory = !showWorklogHistory; render(); };
+  window._calNav = (delta) => {
+    calendarDate.setMonth(calendarDate.getMonth() + delta);
+    render();
+  };
+  window._setTab = (tab) => setTab(tab);
+  window._addMaintenance = () => addMaintenance();
+  window._deleteMaintenance = (id) => deleteMaintenance(id);
+  window._toggleMaintenanceDone = (id) => toggleMaintenanceDone(id);
+  window._setEvalPeriod = (p) => { evalPeriod = p; render(); };
+  window._exportWorklogCSV = () => exportWorklogCSV();
+  window._exportMaintenanceCSV = () => exportMaintenanceCSV();
+  window._addFutureSignup = () => addFutureSignup();
+  window._removeFutureSignup = (id) => removeFutureSignup(id);
+  window._toggleSwapMode = (id) => toggleSwapMode(id);
+  window._applySwapRequest = (f, id) => applySwapRequest(f, id);
+  window._cancelSwapRequest = (f, id) => cancelSwapRequest(f, id);
+  window._printWeek = () => printWeek();
+  window._exportBackupJSON = () => exportBackupJSON();
+  window._archiveSeason = () => archiveSeason();
+  window._exportArchivedCSV = (id) => exportArchivedCSV(id);
+  window._saveMyName = (name) => saveMyName(name);
+  window._enableNotifications = () => enableNotifications();
+  window._fillName = (inputId, name) => { el(inputId).value = name; };
+</script>
+
+<!-- PWA Service Worker -->
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js');
+  }
+</script>
+</body>
+</html>
