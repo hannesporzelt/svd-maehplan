@@ -28,7 +28,7 @@
       background-image: repeating-linear-gradient(90deg, #fff 0px, #fff 2px, transparent 2px, transparent 80px);
     }
     .hero-inner { position: relative; }
-    .hero-logo { height: 64px; width: auto; margin-bottom: 6px; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.35)); }
+    .hero-logo { height: 76px; width: auto; margin-bottom: 6px; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.35)); }
     .hero-label { font-size: 11px; letter-spacing: 3px; opacity: 0.8; text-transform: uppercase; margin-bottom: 4px; }
     .hero h1 { font-size: 30px; font-weight: 900; letter-spacing: -0.5px; }
     .hero-sub { font-size: 14px; opacity: 0.85; margin-top: 3px; }
@@ -329,6 +329,7 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+  import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyC-ar1GJ5qs6lBdPiJaSUOdjio0_Z3JAhw",
@@ -342,6 +343,7 @@ const firebaseConfig = {
 
   const firebaseApp = initializeApp(firebaseConfig);
   const db = getDatabase(firebaseApp);
+  const auth = getAuth(firebaseApp);
   const planRef = ref(db, "maehplan");
 
   const DAYS = ["Mo","Di","Mi","Do","Fr","Sa","So"];
@@ -420,33 +422,57 @@ const firebaseConfig = {
   try { myName = localStorage.getItem("maehplan_myname") || ""; } catch (e) {}
 
   // ---- Firebase ----
-  onValue(planRef, (snapshot) => {
-    const val = snapshot.val();
-    if (val) {
-      const loaded = JSON.parse(val);
-      // Migration: ensure new keys exist for plans saved before this update
-      appData = { ...JSON.parse(JSON.stringify(defaultData)), ...loaded };
-      if (!appData._homeGames) appData._homeGames = [];
-      if (!appData._weather) appData._weather = { rainChance: 0, frost: false, heat: false };
-      if (!appData._worklog) appData._worklog = [];
-      if (!appData._maintenanceLog) appData._maintenanceLog = [];
-      if (!appData._currentKW) {
-        const now = new Date();
-        appData._currentKW = { week: getISOWeek(now), year: now.getFullYear() };
+  // Anonyme Anmeldung: nötig, damit die Datenbankregeln (auth != null) greifen.
+  // Der Nutzer merkt davon nichts; das Gerät wird unsichtbar bei Firebase angemeldet.
+  let dbListenerStarted = false;
+
+  function startDbListener() {
+    if (dbListenerStarted) return;
+    dbListenerStarted = true;
+    onValue(planRef, (snapshot) => {
+      const val = snapshot.val();
+      if (val) {
+        const loaded = JSON.parse(val);
+        // Migration: ensure new keys exist for plans saved before this update
+        appData = { ...JSON.parse(JSON.stringify(defaultData)), ...loaded };
+        if (!appData._homeGames) appData._homeGames = [];
+        if (!appData._weather) appData._weather = { rainChance: 0, frost: false, heat: false };
+        if (!appData._worklog) appData._worklog = [];
+        if (!appData._maintenanceLog) appData._maintenanceLog = [];
+        if (!appData._currentKW) {
+          const now = new Date();
+          appData._currentKW = { week: getISOWeek(now), year: now.getFullYear() };
+        }
+        if (!appData._futureSignups) appData._futureSignups = [];
+        if (!appData._seasonArchive) appData._seasonArchive = [];
+      } else {
+        appData = JSON.parse(JSON.stringify(defaultData));
       }
-      if (!appData._futureSignups) appData._futureSignups = [];
-      if (!appData._seasonArchive) appData._seasonArchive = [];
-    } else {
-      appData = JSON.parse(JSON.stringify(defaultData));
-    }
-    render();
-    if (!weatherFetchStarted) {
-      weatherFetchStarted = true;
-      fetchWeatherForecast();
-    }
-    if (!myTaskCheckDone) {
-      myTaskCheckDone = true;
-      checkMyTasksToday();
+      render();
+      if (!weatherFetchStarted) {
+        weatherFetchStarted = true;
+        fetchWeatherForecast();
+      }
+      if (!myTaskCheckDone) {
+        myTaskCheckDone = true;
+        checkMyTasksToday();
+      }
+    });
+  }
+
+  // Sobald die Anmeldung steht, Datenbank-Listener starten.
+  onAuthStateChanged(auth, (user) => {
+    if (user) startDbListener();
+  });
+
+  // Anmeldung anstoßen (falls noch nicht angemeldet).
+  signInAnonymously(auth).catch((error) => {
+    console.error("Anmeldung fehlgeschlagen:", error);
+    const appEl = document.getElementById("app");
+    if (appEl) {
+      appEl.innerHTML = '<div class="loading"><div class="loading-inner">' +
+        '<div class="loading-icon">⚠️</div>Anmeldung fehlgeschlagen.<br>' +
+        'Bitte App neu laden oder Internetverbindung prüfen.</div></div>';
     }
   });
 
