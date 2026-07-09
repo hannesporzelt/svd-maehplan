@@ -362,6 +362,7 @@ const firebaseConfig = {
   const DAYS = ["Mo","Di","Mi","Do","Fr","Sa","So"];
   const FULL_DAYS = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
   const ADMIN_PASSWORD = "SVD2025";
+  const PLATZBELEGUNG_SYNC_SECRET = "HIER_DEIN_CRON_SECRET_EINTRAGEN"; // ← einmalig deinen CRON_SECRET-Wert aus Vercel eintragen
   const TYPE_ICONS = { "mähen": "🌿", "striegeln": "🪮", "beides": "🌿🪮", "duengen": "🧪" };
   const TYPE_LABELS = { "mähen": "Mähen", "striegeln": "Striegeln", "beides": "Mähen & Striegeln", "duengen": "Düngen" };
 
@@ -637,8 +638,8 @@ const firebaseConfig = {
     const syncBtn = document.getElementById("sync-btn");
     if (syncBtn) { syncBtn.disabled = true; syncBtn.textContent = "⏳ Synchronisiere…"; }
     try {
-      const secret = prompt("Bitte das CRON_SECRET aus Vercel eingeben:", "");
-      if (!secret) { if (syncBtn) { syncBtn.disabled = false; syncBtn.textContent = "🔄 Heimspiele synchronisieren"; } return; }
+      const secret = PLATZBELEGUNG_SYNC_SECRET;
+      if (!secret || secret === "HIER_DEIN_CRON_SECRET_EINTRAGEN") { if (syncBtn) { syncBtn.disabled = false; syncBtn.textContent = "⚠️ Bitte CRON_SECRET in index.html eintragen"; } return; }
       const resp = await fetch("https://svd-platzbelegung.vercel.app/api/maehplan-sync", {
         method: "POST",
         headers: { "Authorization": "Bearer " + secret }
