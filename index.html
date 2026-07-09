@@ -394,7 +394,7 @@ const firebaseConfig = {
       games.sort((a,b) => a.date.localeCompare(b.date) || (a.time||"").localeCompare(b.time||""));
       appData._bfvGames = games;
       bfvGamesLoaded = true;
-      renderAll();
+      render();
     } catch(e) {
       console.warn("Platzbelegung-Import fehlgeschlagen:", e.message);
       appData._bfvGames = [];
