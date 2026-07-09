@@ -630,6 +630,30 @@ const firebaseConfig = {
     saveData();
   }
 
+  // Heimspiele aus Platzbelegung synchronisieren
+  // Ruft den maehplan-sync-Endpunkt der Platzbelegungsapp auf –
+  // der schreibt direkt in die Mähplan-Realtime-DB.
+  async function syncHomeGamesNow() {
+    const syncBtn = document.getElementById("sync-btn");
+    if (syncBtn) { syncBtn.disabled = true; syncBtn.textContent = "⏳ Synchronisiere…"; }
+    try {
+      const secret = prompt("Bitte das CRON_SECRET aus Vercel eingeben:", "");
+      if (!secret) { if (syncBtn) { syncBtn.disabled = false; syncBtn.textContent = "🔄 Heimspiele synchronisieren"; } return; }
+      const resp = await fetch("https://svd-platzbelegung.vercel.app/api/maehplan-sync", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + secret }
+      });
+      const result = await resp.json();
+      if (!resp.ok) throw new Error(result.error || "Fehler");
+      if (syncBtn) { syncBtn.disabled = false; syncBtn.textContent = `✓ ${result.synced} Spiel(e) synchronisiert`; }
+      setTimeout(() => { if (syncBtn) syncBtn.textContent = "🔄 Heimspiele synchronisieren"; }, 3000);
+    } catch(e) {
+      console.error("Sync fehlgeschlagen:", e);
+      if (syncBtn) { syncBtn.disabled = false; syncBtn.textContent = "⚠️ " + e.message; }
+      setTimeout(() => { if (syncBtn) syncBtn.textContent = "🔄 Heimspiele synchronisieren"; }, 3000);
+    }
+  }
+
   function handleAdminLogin() {
     const pw = el("admin-pw").value;
     if (pw === ADMIN_PASSWORD) { isAdmin = true; el("admin-error").style.display = "none"; render(); }
@@ -1177,6 +1201,7 @@ const firebaseConfig = {
         <div class="admin-active-label">🔓 Admin-Modus aktiv</div>
         <div class="admin-btns">
           <button class="btn-newweek" onclick="window._resetWeek()">🔄 Neue Woche starten</button>
+          <button id="sync-btn" class="btn-newweek" style="background:#e0f2fe;border-color:#0891b2;color:#0369a1;" onclick="window._syncHomeGames()">🔄 Heimspiele synchronisieren</button>
           <button class="btn-logout" onclick="window._adminLogout()">Abmelden</button>
         </div>
       </div>
@@ -2087,6 +2112,7 @@ const firebaseConfig = {
   window._resetWeek = () => resetWeek();
   window._adminLogin = () => handleAdminLogin();
   window._adminLogout = () => { isAdmin = false; render(); };
+  window._syncHomeGames = () => syncHomeGamesNow();
   window._addHomeGame = () => addHomeGame();
   window._removeHomeGame = (id) => removeHomeGame(id);
   window._updateWeather = (field, val) => updateWeather(field, val);
