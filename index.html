@@ -330,6 +330,8 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
   import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+  import { initializeApp as initializeApp2 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getFirestore, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyC-ar1GJ5qs6lBdPiJaSUOdjio0_Z3JAhw",
@@ -345,6 +347,85 @@ const firebaseConfig = {
   const db = getDatabase(firebaseApp);
   const auth = getAuth(firebaseApp);
   const planRef = ref(db, "maehplan");
+
+  // ---- Zweite Firebase-Verbindung: Platzbelegung (Firestore) ----
+  const platzbelegungConfig = {
+    apiKey: "AIzaSyBNvvNufGgyRZRawC6zmM65TT9QGRdIYTE",
+    authDomain: "svd-platzbelegung-62b06.firebaseapp.com",
+    projectId: "svd-platzbelegung-62b06",
+    storageBucket: "svd-platzbelegung-62b06.firebasestorage.app",
+    messagingSenderId: "378526793936",
+    appId: "1:378526793936:web:8a5aee1d8daea8a3b49ed5"
+  };
+  const platzbelegungApp = initializeApp2(platzbelegungConfig, "platzbelegung");
+  const fsDb = getFirestore(platzbelegungApp);
+
+  // Platz-ID aus Firestore -> Mähplan-Feldname
+  const FIELD_MAP = { p1: "Platz 1", p2: "Platz 2", p3: "Platz 3" };
+
+  // Heimspiele aus Platzbelegung-Firestore laden und in appData._bfvGames ablegen.
+  // Wird beim Start einmalig aufgerufen; danach stehen die Spiele als _bfvGames bereit.
+  let bfvGamesLoaded = false;
+  async function loadBfvGames() {
+    try {
+      const today = new Date(); today.setHours(0,0,0,0);
+      const todayStr = today.toISOString().slice(0, 10);
+      const snap = await getDocs(query(
+        collection(fsDb, "bookings"),
+        where("kind", "==", "match"),
+        where("date", ">=", todayStr)
+      ));
+      const games = [];
+      snap.forEach(doc => {
+        const b = doc.data();
+        const fieldName = FIELD_MAP[b.field];
+        if (!fieldName) return;
+        games.push({
+          id: "bfv_" + doc.id,
+          date: b.date,
+          time: b.start || "",
+          team: b.team ? teamName(b.team) : "",
+          opponent: b.opponent || "Gegner",
+          field: fieldName,
+          auto: true, // Markierung: aus Platzbelegung importiert
+        });
+      });
+      // Nach Datum + Zeit sortieren
+      games.sort((a,b) => a.date.localeCompare(b.date) || (a.time||"").localeCompare(b.time||""));
+      appData._bfvGames = games;
+      bfvGamesLoaded = true;
+      renderAll();
+    } catch(e) {
+      console.warn("Platzbelegung-Import fehlgeschlagen:", e.message);
+      appData._bfvGames = [];
+      bfvGamesLoaded = true;
+    }
+  }
+
+  // Team-ID -> lesbarer Name
+  function teamName(id) {
+    const map = {
+      m1: "1. Mannschaft", m2: "2. Mannschaft", m3: "3. Mannschaft",
+      ah: "Alte Herren", sr: "Schiedsrichter",
+      u19: "U19", u17: "U17", u16: "U16", u15: "U15", u14: "U14",
+      u13: "U13", u12: "U12", u11: "U11", u10: "U10", u9: "U9", u7: "U7",
+      u17_2: "U17 II", u15_2: "U15 II", u13_2: "U13 II",
+    };
+    return map[id] || id;
+  }
+
+  // Alle Heimspiele (manuell + automatisch), dedupliziert nach Datum+Zeit+Platz
+  function allHomeGames() {
+    const manual = appData._homeGames || [];
+    const auto = appData._bfvGames || [];
+    // Manuelle Einträge haben Vorrang – auto-Eintrag wird unterdrückt wenn manueller
+    // Eintrag am selben Tag auf demselben Platz existiert
+    const manualKeys = new Set(manual.map(g => g.date + "_" + g.field));
+    const filtered = auto.filter(g => !manualKeys.has(g.date + "_" + g.field));
+    return [...manual, ...filtered].sort((a,b) =>
+      a.date.localeCompare(b.date) || (a.time||"").localeCompare(b.time||"")
+    );
+  }
 
   const DAYS = ["Mo","Di","Mi","Do","Fr","Sa","So"];
   const FULL_DAYS = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
@@ -449,6 +530,8 @@ const firebaseConfig = {
         appData = JSON.parse(JSON.stringify(defaultData));
       }
       render();
+      // Heimspiele aus Platzbelegung-Firestore laden (einmalig beim ersten Daten-Load)
+      if (!bfvGamesLoaded) loadBfvGames();
       if (!weatherFetchStarted) {
         weatherFetchStarted = true;
         fetchWeatherForecast();
@@ -633,7 +716,7 @@ const firebaseConfig = {
   // Findet nächstes Heimspiel für ein gegebenes Feld (heute oder zukünftig)
   function nextHomeGameForField(fieldName) {
     const today = new Date(); today.setHours(0,0,0,0);
-    const games = (appData._homeGames || [])
+    const games = allHomeGames()
       .filter(g => g.field === fieldName)
       .map(g => ({ ...g, d: new Date(g.date + "T00:00:00") }))
       .filter(g => g.d >= today)
@@ -644,7 +727,7 @@ const firebaseConfig = {
   // Findet Heimspiel, das gestern/vorgestern war (für Striegel-Vorschlag)
   function recentHomeGameForField(fieldName) {
     const today = new Date(); today.setHours(0,0,0,0);
-    const games = (appData._homeGames || [])
+    const games = allHomeGames()
       .filter(g => g.field === fieldName)
       .map(g => ({ ...g, d: new Date(g.date + "T00:00:00") }))
       .filter(g => {
@@ -919,7 +1002,7 @@ const firebaseConfig = {
   function computeEvaluation() {
     const log = (appData._worklog || []).filter(w => inEvalPeriod(w.date));
     const maint = (appData._maintenanceLog || []).filter(m => inEvalPeriod(m.date));
-    const games = (appData._homeGames || []).filter(g => inEvalPeriod(g.date));
+    const games = allHomeGames().filter(g => inEvalPeriod(g.date));
 
     let totalHours = 0;
     const byPerson = {};
@@ -1540,7 +1623,7 @@ const firebaseConfig = {
   }
 
   function renderHomeGamesCard() {
-    const games = appData._homeGames || [];
+    const games = allHomeGames();
     const today = new Date(); today.setHours(0,0,0,0);
     const upcoming = games
       .map(g => ({ ...g, d: new Date(g.date + "T00:00:00") }))
@@ -1560,7 +1643,7 @@ const firebaseConfig = {
             return `
             <div class="game-item">
               <div class="game-info">
-                <span class="game-date">${formatDate(g.date)}${g.time ? " · Anstoß " + g.time + " Uhr" : ""}</span>
+                <span class="game-date">${formatDate(g.date)}${g.time ? " · Anstoß " + g.time + " Uhr" : ""}${g.auto ? ' <span style="font-size:10px;background:#e0f2fe;color:#0369a1;border-radius:10px;padding:1px 7px;font-weight:500;">↺ auto</span>' : ""}</span>
                 <span class="game-opponent">${g.team ? g.team + " · " : ""}vs. ${g.opponent} · ${g.field}${isKompakt ? " (Kompaktfeld)" : ""}</span>
                 ${reminder ? `<span class="game-suggest" style="margin-top:4px;background:#ede7f6;color:#6a1b9a;">🧹 Abstreuen bis ${reminder.time} Uhr${reminder.prevDay ? " (Vortag)" : ""}</span>` : ""}
               </div>
@@ -1596,6 +1679,9 @@ const firebaseConfig = {
             <option>Platz 3</option>
           </select>
           <button class="btn-login" onclick="window._addHomeGame()" style="background:#fb8c00;">+ Hinzufügen</button>
+        </div>
+        <div class="admin-hint" style="margin-top:6px;background:#e0f2fe;border:1px solid #bae6fd;border-radius:8px;padding:6px 10px;color:#0369a1;">
+          ↺ Heimspiele werden automatisch aus der Platzbelegung-App geladen (erkennbar am <b>↺ auto</b>-Badge). Manuelle Einträge hier sind nur nötig, wenn ein Spiel dort fehlt.
         </div>
         <div class="admin-hint" style="margin-top:6px;">Mit Anstoßzeit erscheint automatisch ein Abstreu-Hinweis (3 Std. vorher) im Monatskalender.</div>` : ""}
       </div>
@@ -1712,9 +1798,9 @@ const firebaseConfig = {
     if (startOffset < 0) startOffset = 6;
     const daysInMonth = new Date(year, month + 1, 0).getDate();
 
-    // Heimspiele im Monat vorbereiten
+    // Heimspiele im Monat vorbereiten (manuell + automatisch aus Platzbelegung)
     const gamesByDate = {};
-    (appData._homeGames || []).forEach(g => {
+    allHomeGames().forEach(g => {
       const gd = new Date(g.date + "T00:00:00");
       if (gd.getFullYear() === year && gd.getMonth() === month) {
         if (!gamesByDate[gd.getDate()]) gamesByDate[gd.getDate()] = [];
