@@ -330,8 +330,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
   import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-  import { initializeApp as initializeApp2 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-  import { getFirestore, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
 
 const firebaseConfig = {
   apiKey: "AIzaSyC-ar1GJ5qs6lBdPiJaSUOdjio0_Z3JAhw",
@@ -348,83 +347,16 @@ const firebaseConfig = {
   const auth = getAuth(firebaseApp);
   const planRef = ref(db, "maehplan");
 
-  // ---- Zweite Firebase-Verbindung: Platzbelegung (Firestore) ----
-  const platzbelegungConfig = {
-    apiKey: "AIzaSyBNvvNufGgyRZRawC6zmM65TT9QGRdIYTE",
-    authDomain: "svd-platzbelegung-62b06.firebaseapp.com",
-    projectId: "svd-platzbelegung-62b06",
-    storageBucket: "svd-platzbelegung-62b06.firebasestorage.app",
-    messagingSenderId: "378526793936",
-    appId: "1:378526793936:web:8a5aee1d8daea8a3b49ed5"
-  };
-  const platzbelegungApp = initializeApp2(platzbelegungConfig, "platzbelegung");
-  const fsDb = getFirestore(platzbelegungApp);
 
-  // Platz-ID aus Firestore -> Mähplan-Feldname
-  const FIELD_MAP = { p1: "Platz 1", p2: "Platz 2", p3: "Platz 3" };
-
-  // Heimspiele aus Platzbelegung-Firestore laden und in appData._bfvGames ablegen.
-  // Wird beim Start einmalig aufgerufen; danach stehen die Spiele als _bfvGames bereit.
-  let bfvGamesLoaded = false;
-  async function loadBfvGames() {
-    try {
-      const today = new Date(); today.setHours(0,0,0,0);
-      const todayStr = today.toISOString().slice(0, 10);
-      const snap = await getDocs(query(
-        collection(fsDb, "bookings"),
-        where("kind", "==", "match"),
-        where("date", ">=", todayStr)
-      ));
-      const games = [];
-      snap.forEach(doc => {
-        const b = doc.data();
-        const fieldName = FIELD_MAP[b.field];
-        if (!fieldName) return;
-        games.push({
-          id: "bfv_" + doc.id,
-          date: b.date,
-          time: b.start || "",
-          team: b.team ? teamName(b.team) : "",
-          opponent: b.opponent || "Gegner",
-          field: fieldName,
-          auto: true, // Markierung: aus Platzbelegung importiert
-        });
-      });
-      // Nach Datum + Zeit sortieren
-      games.sort((a,b) => a.date.localeCompare(b.date) || (a.time||"").localeCompare(b.time||""));
-      appData._bfvGames = games;
-      bfvGamesLoaded = true;
-      render();
-    } catch(e) {
-      console.warn("Platzbelegung-Import fehlgeschlagen:", e.message);
-      appData._bfvGames = [];
-      bfvGamesLoaded = true;
-    }
-  }
-
-  // Team-ID -> lesbarer Name
-  function teamName(id) {
-    const map = {
-      m1: "1. Mannschaft", m2: "2. Mannschaft", m3: "3. Mannschaft",
-      ah: "Alte Herren", sr: "Schiedsrichter",
-      u19: "U19", u17: "U17", u16: "U16", u15: "U15", u14: "U14",
-      u13: "U13", u12: "U12", u11: "U11", u10: "U10", u9: "U9", u7: "U7",
-      u17_2: "U17 II", u15_2: "U15 II", u13_2: "U13 II",
-    };
-    return map[id] || id;
-  }
-
-  // Alle Heimspiele (manuell + automatisch), dedupliziert nach Datum+Zeit+Platz
+  // Alle Heimspiele (manuell + automatisch aus Platzbelegung), dedupliziert nach Datum+Platz
   function allHomeGames() {
     const manual = appData._homeGames || [];
-    const auto = appData._bfvGames || [];
-    // Manuelle Einträge haben Vorrang – auto-Eintrag wird unterdrückt wenn manueller
-    // Eintrag am selben Tag auf demselben Platz existiert
+    const synced = Object.values(appData._syncedGames || {});
+    // Manuelle Einträge haben Vorrang
     const manualKeys = new Set(manual.map(g => g.date + "_" + g.field));
-    const filtered = auto.filter(g => !manualKeys.has(g.date + "_" + g.field));
-    return [...manual, ...filtered].sort((a,b) =>
-      a.date.localeCompare(b.date) || (a.time||"").localeCompare(b.time||"")
-    );
+    const filtered = synced.filter(g => !manualKeys.has(g.date + "_" + g.field));
+    return [...manual, ...filtered.map(g => ({ ...g, auto: true }))]
+      .sort((a,b) => a.date.localeCompare(b.date) || (a.time||"").localeCompare(b.time||""));
   }
 
   const DAYS = ["Mo","Di","Mi","Do","Fr","Sa","So"];
@@ -474,6 +406,7 @@ const firebaseConfig = {
       ]
     },
     _homeGames: [], // { id, date: "YYYY-MM-DD", time: "HH:MM", opponent, field: "Platz 1"|"Platz 2"|"Platz 3" }
+    _syncedGames: {}, // automatisch aus Platzbelegung-App gespiegelt
     _weather: { rainChance: 0, frost: false, heat: false }, // Manueller Fallback, falls automatische Vorhersage nicht verfügbar ist
     _worklog: [], // { id, field, type, date, person, duration, note }
     _maintenanceLog: [], // { id, field, type, date, person, note } – Nachsäen/Besanden/Aerifizieren/Vertikutieren/Striegeln (Winter)
@@ -517,6 +450,7 @@ const firebaseConfig = {
         // Migration: ensure new keys exist for plans saved before this update
         appData = { ...JSON.parse(JSON.stringify(defaultData)), ...loaded };
         if (!appData._homeGames) appData._homeGames = [];
+        if (!appData._syncedGames) appData._syncedGames = {};
         if (!appData._weather) appData._weather = { rainChance: 0, frost: false, heat: false };
         if (!appData._worklog) appData._worklog = [];
         if (!appData._maintenanceLog) appData._maintenanceLog = [];
@@ -530,8 +464,6 @@ const firebaseConfig = {
         appData = JSON.parse(JSON.stringify(defaultData));
       }
       render();
-      // Heimspiele aus Platzbelegung-Firestore laden (einmalig beim ersten Daten-Load)
-      if (!bfvGamesLoaded) loadBfvGames();
       if (!weatherFetchStarted) {
         weatherFetchStarted = true;
         fetchWeatherForecast();
@@ -656,13 +588,19 @@ const firebaseConfig = {
   }
 
   function resetWeek() {
-    if (!confirm("Neue Woche starten? Alle Erledigungen, Verschiebungen und Namen der aktuellen Woche werden zurückgesetzt.")) return;
+    if (!confirm("Neue Woche starten? Erledigte Aufgaben und vergangene Tage werden zurückgesetzt. Einträge für noch ausstehende Tage dieser Woche bleiben erhalten.")) return;
+    // Heutigen Wochentag ermitteln (0=Mo..6=So)
+    const todayWd = (new Date().getDay() + 6) % 7;
     appData._currentKW = advanceKW(appData._currentKW || (() => { const n = new Date(); return { week: getISOWeek(n), year: n.getFullYear() }; })());
     const newKey = appData._currentKW.year * 100 + appData._currentKW.week;
     for (const [k, f] of Object.entries(appData)) {
       if (k.startsWith("_")) continue;
       f.bemerkung = "";
       f.tasks = f.tasks.map(t => {
+        // Aufgaben mit freiem Tag (dayIndex null) oder Aufgaben deren Tag noch
+        // in der laufenden Woche liegt: Personen behalten, nur done zurücksetzen.
+        const taskDay = t.postponedTo !== undefined ? t.postponedTo : t.dayIndex;
+        const isFuture = taskDay !== null && taskDay !== undefined && taskDay > todayWd;
         // Vormerkungen für die neue aktive Woche direkt übernehmen
         const matching = (appData._futureSignups || [])
           .filter(s => s.fieldName === k && s.taskId === t.id && (s.year * 100 + s.week) === newKey);
@@ -672,6 +610,11 @@ const firebaseConfig = {
           const normalDay = (t.dayIndex !== null && t.dayIndex !== undefined) ? FULL_DAYS[t.dayIndex] : "dem Standardtag";
           return { ...t, persons: pre, done: false, postponedTo: dayOverride.day, postponeReason: `Vormerkung: ${dayOverride.person} wollte ${FULL_DAYS[dayOverride.day]} statt ${normalDay}` };
         }
+        // Zukünftige Aufgaben: Personen aus Vormerkungen ODER bestehende Personen behalten
+        if (isFuture) {
+          return { ...t, persons: pre.length > 0 ? pre : t.persons, done: false, postponedTo: undefined, postponeReason: undefined };
+        }
+        // Vergangene/erledigte Aufgaben: komplett zurücksetzen
         return { ...t, persons: pre, done: false, postponedTo: undefined, postponeReason: undefined };
       });
     }
