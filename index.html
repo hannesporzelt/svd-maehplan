@@ -447,7 +447,14 @@ const firebaseConfig = {
     onValue(planRef, (snapshot) => {
       const val = snapshot.val();
       if (val) {
-        const loaded = JSON.parse(val);
+        let loaded;
+        try {
+          // Normalfall: Daten liegen als JSON-Text vor (so speichert diese App).
+          loaded = typeof val === "string" ? JSON.parse(val) : val;
+        } catch (e) {
+          console.error("Konnte Plan-Daten nicht lesen, starte mit Standardwerten:", e);
+          loaded = {};
+        }
         // Migration: ensure new keys exist for plans saved before this update
         appData = { ...JSON.parse(JSON.stringify(defaultData)), ...loaded };
         if (!appData._homeGames) appData._homeGames = [];
